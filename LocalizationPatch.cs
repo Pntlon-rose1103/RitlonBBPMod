@@ -41,7 +41,7 @@ using System.Collections.Generic;
 // パーティハット追加に伴い、通常プレイ用キーとStudio用キーの両方を追加。
 public static class LocalizationManager_GetLocalizedText_Patch
 {
-    static readonly Dictionary<string, string> ModText = new Dictionary<string, string>
+    internal static readonly Dictionary<string, string> ModText = new Dictionary<string, string>
     {
         // ---- 通常プレイ中（ショップ等）のアイテム名・説明文 ----
         // ショップのポップアップは「アイテム名\n説明文」の1本の文字列を
@@ -56,11 +56,7 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "PartyHat_desc",          "Party Hat\nStarts a party!" },
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
-        { "Waterbottle_0",          "(0) Waterbottle" },
-        { "Waterbottle_1",          "(1) Waterbottle" },
-        { "Waterbottle_2",          "(2) Waterbottle" },
-        { "Waterbottle_3",          "(3) Waterbottle" },
-        { "Waterbottle_desc",       "Waterbottle\nRestores stamina and puts out nearby fires! Refill it at a water fountain." },
+        { "Waterbottle_desc",       "Waterbottle\nUses 1.0 per use: restores stamina and puts out nearby fires! Charge 0.1 per click at a water fountain (max 3.0)." },
 
         // ---- メインメニューの Extreme モードボタン ----
         { "Men_Extreme",            "EX" },

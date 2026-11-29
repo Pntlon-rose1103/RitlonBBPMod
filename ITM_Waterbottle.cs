@@ -6,13 +6,13 @@ using UnityEngine;
 
 // =====================================================================
 // Waterbottle
-//   グラップリングフックと同じ「残り回数つき」アイテム（名前に (n) が付く）。
+//   グラップリングフックと同じ「残量つき」アイテム（名前に (n) が付く）。
 //   - 使用すると: スタミナを最大値の20%回復し、周囲 FIRE_RANGE の炎（FireWall）を消火する。
 //                 ドア／エレベーターの炎も FireWall なので同時に消える
 //                 （エレベーターは ElevatorFireGuard が消火を検知して元の状態に戻す）。
 //   - 水飲み場(WaterFountain)をクリックすると、持っているボトルが 3 回分まで満タンになる。
 //   - 休憩ラウンジ(Pitstop)に来た時、プレイヤーがボトルを1本も持っていなければ
-//     緑ロッカーの前方 SPAWN_CELLS マスに1本（残り0回の状態で）生成される。
+//     緑ロッカーの前方 SPAWN_CELLS マスに1本（0.0 の状態で）生成される。
 //
 //   実装方針:
 //     残り回数 0〜3 の4つの ItemObject を作り（同じ itemType）、使用のたびに
@@ -21,13 +21,16 @@ using UnityEngine;
 // =====================================================================
 public class ITM_Waterbottle : Item
 {
-    public const int MAX_CHARGES = 3;
+    // 残量は 0.0〜3.0 を 0.1 刻みの整数（1/10 単位）で持つ: 0〜30
+    public const int MAX_CHARGES = 30;   // 3.0
+    const int USE_COST = 10;             // 1回の使用で 1.0 消費
+    const int FILL_STEP = 1;             // 水飲み場1クリックで 0.1 チャージ
     const float STAMINA_RATIO = 0.2f;     // スタミナ最大値の20%
     const float CELL = 10f;
     const float FIRE_RANGE = 1.5f * CELL; // 周囲1.5マス
     const int SPAWN_CELLS = 8;            // 緑ロッカーの前方マス数
 
-    // 残り回数 0..3 に対応する ItemObject
+    // 残量 0.0..3.0（0.1刻み = 31段階）に対応する ItemObject
     static readonly ItemObject[] Variants = new ItemObject[MAX_CHARGES + 1];
     static Items waterbottleType;
 
@@ -38,9 +41,9 @@ public class ITM_Waterbottle : Item
         int slot = itm.selectedItem;
         int charges = GetCharges(itm.items[slot]);
 
-        if (charges <= 0)
+        if (charges < USE_COST)
         {
-            MyPlugin.Log.LogInfo("[Waterbottle] Empty — refill at a water fountain.");
+            MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water ({charges / 10f:0.0} < 1.0) — refill at a water fountain.");
             Destroy(gameObject);
             return false; // 使えない（消費もしない）
         }
@@ -51,10 +54,10 @@ public class ITM_Waterbottle : Item
 
         // 周囲の炎を消火
         int extinguished = ExtinguishAround(pm.transform.position);
-        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges} -> {charges - 1}). Extinguished {extinguished} fires.");
+        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - USE_COST) / 10f:0.0}). Extinguished {extinguished} fires.");
 
-        // 残り回数を1つ減らす（スロットを差し替え。アイテム自体は消費しない）
-        itm.SetItem(Variants[charges - 1], slot);
+        // 残量を 1.0 減らす（スロットを差し替え。アイテム自体は消費しない）
+        itm.SetItem(Variants[charges - USE_COST], slot);
         Destroy(gameObject);
         return false;
     }
@@ -81,7 +84,7 @@ public class ITM_Waterbottle : Item
     }
 
     // ---------------- 水飲み場でチャージ ---------------- //
-    // WaterFountain.Clicked(int player) の後で、持っている（満タンでない）ボトルを満タンにする
+    // WaterFountain.Clicked(int player) の後で、持っている（満タンでない）ボトルを 0.1 チャージする
     public static void FountainPostfix(int playerNumber)
     {
         try
@@ -102,8 +105,9 @@ public class ITM_Waterbottle : Item
                 }
             }
             if (target < 0) return;
-            itm.SetItem(Variants[MAX_CHARGES], target);
-            MyPlugin.Log.LogInfo($"[Waterbottle] Refilled slot {target} to {MAX_CHARGES}.");
+            int now = Mathf.Min(MAX_CHARGES, GetCharges(itm.items[target]) + FILL_STEP);
+            itm.SetItem(Variants[now], target);
+            MyPlugin.Log.LogInfo($"[Waterbottle] Charged slot {target} to {now / 10f:0.0}.");
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Fountain refill failed: " + ex.Message); }
     }
@@ -132,7 +136,7 @@ public class ITM_Waterbottle : Item
             Pickup template = ITM_PartyHat.GetPickupTemplate();
             if (template == null) return;
             Pickup pickup = Object.Instantiate(template, pos, Quaternion.identity);
-            pickup.item = Variants[0]; // 最初は空(0)から。水飲み場で補充する
+            pickup.item = Variants[0]; // 最初は 0.0 から。水飲み場で 0.1 ずつチャージする
             pickup.free = true;
             pickup.gameObject.SetActive(true);
             if (pickup.itemSprite != null) pickup.itemSprite.sprite = Variants[0].itemSpriteLarge;
@@ -185,7 +189,7 @@ public class ITM_Waterbottle : Item
 
         waterbottleType = EnumExtensions.ExtendEnum<Items>("Waterbottle");
 
-        for (int c = MAX_CHARGES; c >= 0; c--)
+        for (int c = 0; c <= MAX_CHARGES; c++)
         {
             ItemObject item = ScriptableObject.CreateInstance<ItemObject>();
             item.name = "Waterbottle" + c;
@@ -195,17 +199,19 @@ public class ITM_Waterbottle : Item
             item.itemSpriteLarge = spriteLarge;
             item.price = 100;
             item.addToInventory = true;
-            item.nameKey = "Waterbottle_" + c;   // "(n) Waterbottle" は LocalizationPatch 側
+            item.nameKey = "Waterbottle_" + c;   // "(x.x) Waterbottle" は LocalizationPatch 側
             item.descKey = "Waterbottle_desc";
             Object.DontDestroyOnLoad(item);
             Variants[c] = item;
+            // 表示名: "(0.0) Waterbottle" 〜 "(3.0) Waterbottle"
+            LocalizationManager_GetLocalizedText_Patch.ModText[item.nameKey] =
+                "(" + (c / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ") Waterbottle";
         }
 
-        // 同じ itemType の4バージョンを1つのメタにまとめる（itemObjects[0] = 満タン）
-        ItemMetaData meta = new ItemMetaData(MyPlugin.Instance.Info,
-            new ItemObject[] { Variants[3], Variants[2], Variants[1], Variants[0] });
+        // 同じ itemType の全バージョンを1つのメタにまとめる（itemObjects[0] = 0.0）
+        ItemMetaData meta = new ItemMetaData(MyPlugin.Instance.Info, (ItemObject[])Variants.Clone());
         meta.flags = ItemFlags.MultipleUse;
         ItemMetaStorage.Instance.Add(meta);
-        MyPlugin.Log.LogInfo("Waterbottle registered (charges 0-" + MAX_CHARGES + ").");
+        MyPlugin.Log.LogInfo("Waterbottle registered (0.0-3.0).");
     }
 }
