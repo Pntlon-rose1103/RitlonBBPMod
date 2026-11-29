@@ -48,6 +48,9 @@ public class ITM_Waterbottle : Item
             return false; // 使えない（消費もしない）
         }
 
+        // 水飲み場と同じ飲む音を鳴らす
+        PlaySip();
+
         // スタミナ回復
         if (pm.plm != null)
             pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
@@ -60,6 +63,31 @@ public class ITM_Waterbottle : Item
         itm.SetItem(Variants[charges - USE_COST], slot);
         Destroy(gameObject);
         return false;
+    }
+
+    static SoundObject audSip;
+    static bool audSipSearched;
+
+    // WaterFountain の audSip（非公開）を借りて再生する
+    static void PlaySip()
+    {
+        try
+        {
+            if (audSip == null && !audSipSearched)
+            {
+                audSipSearched = true;
+                FieldInfo fi = AccessTools.Field(typeof(WaterFountain), "audSip");
+                foreach (WaterFountain wf in Resources.FindObjectsOfTypeAll<WaterFountain>())
+                {
+                    SoundObject so = fi != null ? fi.GetValue(wf) as SoundObject : null;
+                    if (so != null) { audSip = so; break; }
+                }
+                if (audSip == null) MyPlugin.Log.LogWarning("[Waterbottle] WaterFountain.audSip not found.");
+            }
+            if (audSip != null)
+                Singleton<CoreGameManager>.Instance.audMan.PlaySingle(audSip);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Sip sound failed: " + ex.Message); }
     }
 
     static int ExtinguishAround(Vector3 origin)
