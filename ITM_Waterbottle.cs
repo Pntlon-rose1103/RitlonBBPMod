@@ -28,7 +28,7 @@ public class ITM_Waterbottle : Item
     const float STAMINA_RATIO = 0.2f;     // スタミナ最大値の20%
     const float CELL = 10f;
     const float FIRE_RANGE = 1.5f * CELL; // 周囲1.5マス
-    const int SPAWN_CELLS = 8;            // 緑ロッカーの前方マス数
+    const int SPAWN_CELLS = 3;            // 緑ロッカーの前方マス数
 
     // 残量 0.0..3.0（0.1刻み = 31段階）に対応する ItemObject
     static readonly ItemObject[] Variants = new ItemObject[MAX_CHARGES + 1];
