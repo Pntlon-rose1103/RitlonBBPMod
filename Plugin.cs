@@ -35,6 +35,7 @@ public class MyPlugin : BaseUnityPlugin
         // ---- Extreme モード（Hide-and-Seek 拡張モード）のパッチ登録 ----
         ExtremeMode.Install(harmony);
         LoungeGirl.Install(harmony);
+        ITM_Waterbottle.Install(harmony);
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
         // 属性ベース([HarmonyPatch])のPatchAll()自動検出では、このメソッドに対して
@@ -95,6 +96,7 @@ public class MyPlugin : BaseUnityPlugin
                     Mogigi.Register();
                     Kagutsuchi.Register();
                     ITM_ACola.Register();
+                    ITM_Waterbottle.Register();
 
                     // 全Register()完了後に、Level Studio Loader があれば alias を登録
                     StudioLink.OnModContentRegistered();

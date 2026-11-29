@@ -49,6 +49,7 @@ public static class StudioLink
         ("Present", "present"),
         ("PartyHat", "partyhat"),
         ("ACola", "acola"),
+        ("Waterbottle", "waterbottle"),
     };
 
     public static bool LoaderPresent { get; private set; }

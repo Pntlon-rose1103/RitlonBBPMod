@@ -56,6 +56,11 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "PartyHat_desc",          "Party Hat\nStarts a party!" },
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
+        { "Waterbottle_0",          "Waterbottle (0)" },
+        { "Waterbottle_1",          "Waterbottle (1)" },
+        { "Waterbottle_2",          "Waterbottle (2)" },
+        { "Waterbottle_3",          "Waterbottle (3)" },
+        { "Waterbottle_desc",       "Waterbottle\nRestores stamina and puts out nearby fires! Refill it at a water fountain." },
 
         // ---- メインメニューの Extreme モードボタン ----
         { "Men_Extreme",            "EX" },
@@ -78,6 +83,8 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "Ed_Tool_item_partyhat_Desc",         "Starts a party!" },
         { "Ed_Tool_item_acola",                 "ACOLA" },
         { "Ed_Tool_item_acola_Desc",            "B Soda's rival — its overflowing fizz blocks your sight too!" },
+        { "Ed_Tool_item_waterbottle",           "Waterbottle" },
+        { "Ed_Tool_item_waterbottle_Desc",      "Restores stamina and puts out nearby fires. Refill it at a water fountain." },
     };
 
     // public string GetLocalizedText(string key)
