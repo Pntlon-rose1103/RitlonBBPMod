@@ -153,6 +153,12 @@ public class ITM_Waterbottle : Item
                 MyPlugin.Log.LogInfo("[Waterbottle] Player already has a bottle — not spawning.");
                 return;
             }
+            // 緑ロッカーにしまってある場合も生成しない
+            if (LockerHasBottle())
+            {
+                MyPlugin.Log.LogInfo("[Waterbottle] A bottle is stored in the locker — not spawning.");
+                return;
+            }
 
             EnvironmentController ec = Singleton<BaseGameManager>.Instance.Ec;
             StorageLocker locker = Object.FindObjectOfType<StorageLocker>();
@@ -172,6 +178,30 @@ public class ITM_Waterbottle : Item
             MyPlugin.Log.LogInfo("[Waterbottle] Spawned in lounge at " + pos);
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Waterbottle] Spawn failed: " + ex); }
+    }
+
+    // 緑ロッカー（StorageLocker）の中身にボトルが入っているか
+    static bool LockerHasBottle()
+    {
+        try
+        {
+            // CoreGameManager.currentLockerItems（ロッカー内容の保存先）
+            FieldInfo fi = AccessTools.Field(typeof(CoreGameManager), "currentLockerItems");
+            ItemObject[] stored = fi != null ? fi.GetValue(Singleton<CoreGameManager>.Instance) as ItemObject[] : null;
+            if (stored != null)
+                foreach (ItemObject io in stored)
+                    if (io != null && io.itemType == waterbottleType) return true;
+
+            // ロッカー側の Pickup も確認（生成直後でまだ同期されていない場合の保険）
+            foreach (StorageLocker lk in Object.FindObjectsOfType<StorageLocker>())
+            {
+                if (lk == null || lk.pickup == null) continue;
+                foreach (Pickup p in lk.pickup)
+                    if (p != null && p.item != null && p.item.itemType == waterbottleType) return true;
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Locker check failed: " + ex.Message); }
+        return false;
     }
 
     // ロッカー前方 SPAWN_CELLS マス（床が無ければ手前に詰める。前方がダメなら反対側も試す）
