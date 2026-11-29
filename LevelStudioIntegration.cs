@@ -70,6 +70,9 @@ public static class StudioLink
     // 全 Mod コンテンツの Register() が終わったあとに呼ぶ（何度呼んでも安全）
     public static void OnModContentRegistered()
     {
+        // エディタのパレット構築はゲーム生成より先に走るので、未登録ならここで先に登録する
+        try { MyPlugin.RegisterAllOnce(); }
+        catch (Exception ex) { MyPlugin.Log.LogError($"[LevelStudio] Early registration failed: {ex.GetType().Name}: {ex.Message}"); }
         if (!LoaderPresent) return;
         try { LoaderBridge.RegisterAliases(); }
         catch (Exception ex) { MyPlugin.Log.LogError($"[LevelStudio] Loader alias registration failed: {ex.GetType().Name}: {ex.Message}"); }

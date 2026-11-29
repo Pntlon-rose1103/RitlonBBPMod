@@ -21,6 +21,36 @@ public class MyPlugin : BaseUnityPlugin
     private static bool registered = false;
     private static bool hallBuilderLogged = false;
 
+    // Mod のアイテム/NPC 登録（1回だけ）。ゲーム生成コールバックと、
+    // Level Studio のエディタ（パレット構築が生成より先に走る）の両方から呼ぶ。
+    public static void RegisterAllOnce()
+    {
+        if (registered) return;
+        registered = true;
+            ITM_ToyBazooka.Register();
+            ITM_ManualTeleporter.Register();
+            ITM_Present.Register();
+            ITM_PartyHat.Register();
+            MrWhistle.Register();
+            Kemoneko.Register();
+            Anubis.Register();
+            MrKtPlayer.Register();
+            Biten.Register();
+            Minto.Register();
+            Mogigi.Register();
+            Kagutsuchi.Register();
+            ITM_ACola.Register();
+            ITM_Waterbottle.Register();
+
+            // 全Register()完了後に、Level Studio Loader があれば alias を登録
+            StudioLink.OnModContentRegistered();
+
+            // ---- デバッグ: 全アイテムの ItemFlags 実際の値をログ出力 ----
+            // この時点ではバニラアイテム・Modアイテムとも ItemMetaStorage に
+            // 登録済みのはずなので、ショップに出る/出ないアイテムの flags を比較できる
+            LogAllItemFlags();
+    }
+
     void Awake()
     {
         Instance = this;
@@ -80,32 +110,7 @@ public class MyPlugin : BaseUnityPlugin
             (string floorName, int floorNum, SceneObject so) =>
             {
                 // Register() はゲーム起動後1回のみ（static フラグで管理）
-                if (!registered)
-                {
-                    registered = true;
-                    ITM_ToyBazooka.Register();
-                    ITM_ManualTeleporter.Register();
-                    ITM_Present.Register();
-                    ITM_PartyHat.Register();
-                    MrWhistle.Register();
-                    Kemoneko.Register();
-                    Anubis.Register();
-                    MrKtPlayer.Register();
-                    Biten.Register();
-                    Minto.Register();
-                    Mogigi.Register();
-                    Kagutsuchi.Register();
-                    ITM_ACola.Register();
-                    ITM_Waterbottle.Register();
-
-                    // 全Register()完了後に、Level Studio Loader があれば alias を登録
-                    StudioLink.OnModContentRegistered();
-
-                    // ---- デバッグ: 全アイテムの ItemFlags 実際の値をログ出力 ----
-                    // この時点ではバニラアイテム・Modアイテムとも ItemMetaStorage に
-                    // 登録済みのはずなので、ショップに出る/出ないアイテムの flags を比較できる
-                    LogAllItemFlags();
-                }
+                RegisterAllOnce();
                 // ↑ここまでは1回だけ
                 // ↓アイテム/NPC追加はゲームロードのたびに毎回実行する必要がある
                 // levelObject が null の場合は compatibleObjects / potentialLevelObjects を試す

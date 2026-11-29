@@ -82,11 +82,11 @@ public class ITM_Waterbottle : Item
 
     // ---------------- 水飲み場でチャージ ---------------- //
     // WaterFountain.Clicked(int player) の後で、持っている（満タンでない）ボトルを満タンにする
-    public static void FountainPostfix(int player)
+    public static void FountainPostfix(int playerNumber)
     {
         try
         {
-            PlayerManager pm = Singleton<CoreGameManager>.Instance.GetPlayer(player);
+            PlayerManager pm = Singleton<CoreGameManager>.Instance.GetPlayer(playerNumber);
             if (pm == null || pm.itm == null) return;
             ItemManager itm = pm.itm;
             // 選択中のスロットを優先し、なければ満タンでない最初のボトル
