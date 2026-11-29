@@ -230,10 +230,12 @@ public class ITM_Waterbottle : Item
                     if (io != null && io.itemType == waterbottleType) return true;
 
             // ロッカー側の Pickup も確認（生成直後でまだ同期されていない場合の保険）
+            FieldInfo fiPickup = AccessTools.Field(typeof(StorageLocker), "pickup"); // 非公開
             foreach (StorageLocker lk in Object.FindObjectsOfType<StorageLocker>())
             {
-                if (lk == null || lk.pickup == null) continue;
-                foreach (Pickup p in lk.pickup)
+                Pickup[] pickups = (lk != null && fiPickup != null) ? fiPickup.GetValue(lk) as Pickup[] : null;
+                if (pickups == null) continue;
+                foreach (Pickup p in pickups)
                     if (p != null && p.item != null && p.item.itemType == waterbottleType) return true;
             }
         }
