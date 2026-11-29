@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MTM101BaldAPI;
 using MTM101BaldAPI.ObjectCreation;
 using MTM101BaldAPI.Registers;
@@ -228,7 +229,23 @@ public class BitenState_Chase : NpcState, IEntityTrigger
     // 追跡中の加速パラメータ
     const float CHASE_ACCEL_PER_SEC = 3f;  // 毎秒 +3f 加速
     const float CHASE_MAX_SPEED = 80f; // 追跡中の上限速度
+    // 視界から外れても、この秒数はプレイヤーの位置を追い続ける（プリンシパルの AllKnowing 相当の粘り）
+    const float LOST_SIGHT_TRACK_TIME = 6f;
+    // 追跡中だけ当たり判定を縮めて、ドア枠などに引っかからないようにする倍率
+    const float CHASE_COLLIDER_SCALE = 0.7f;
     float baseChaseSpeed;
+    float lostSightTimer = 0f;
+
+    // 追跡中に通過可能にする障害物（元の設定は Exit で戻す）
+    static readonly PassableObstacle[] ChasePassable =
+    {
+        PassableObstacle.LockedDoor,
+        PassableObstacle.EventSpawnerDoor,
+        PassableObstacle.BreakableWindow
+    };
+    List<PassableObstacle> addedObstacles = new List<PassableObstacle>();
+    float originalRadius = -1f;
+    float originalHeight = -1f;
 
     public BitenState_Chase(Biten npc, PlayerManager player) : base(npc)
     {
@@ -244,7 +261,66 @@ public class BitenState_Chase : NpcState, IEntityTrigger
         npc.Navigator.SetSpeed(baseChaseSpeed);
         npc.Navigator.maxSpeed = baseChaseSpeed;
         chaseTimer = 0f;
+        lostSightTimer = 0f;
+
+        // 鍵付きドア・イベントドア・窓も通過できるようにする
+        foreach (PassableObstacle o in ChasePassable)
+        {
+            if (!npc.Navigator.passableObstacles.Contains(o))
+            {
+                npc.Navigator.passableObstacles.Add(o);
+                addedObstacles.Add(o);
+            }
+        }
+        if (addedObstacles.Count > 0) npc.Navigator.TempOpenObstacles();
+
+        ShrinkCollider();
         ChangeNavigationState(new NavigationState_TargetPlayer(npc, 63, target.transform.position));
+    }
+
+    public override void Exit()
+    {
+        base.Exit();
+        RestoreCollider();
+        if (addedObstacles.Count > 0)
+        {
+            npc.Navigator.TempCloseObstacles();
+            foreach (PassableObstacle o in addedObstacles) npc.Navigator.passableObstacles.Remove(o);
+            addedObstacles.Clear();
+        }
+    }
+
+    void ShrinkCollider()
+    {
+        Entity ent = npc.GetComponent<Entity>();
+        if (ent == null || ent.collider == null) return;
+        CapsuleCollider cap = ent.collider as CapsuleCollider;
+        if (cap != null)
+        {
+            originalRadius = cap.radius;
+            cap.radius = originalRadius * CHASE_COLLIDER_SCALE;
+            return;
+        }
+        SphereCollider sph = ent.collider as SphereCollider;
+        if (sph != null)
+        {
+            originalRadius = sph.radius;
+            sph.radius = originalRadius * CHASE_COLLIDER_SCALE;
+        }
+    }
+
+    void RestoreCollider()
+    {
+        if (originalRadius < 0f) return;
+        Entity ent = npc.GetComponent<Entity>();
+        if (ent != null && ent.collider != null)
+        {
+            CapsuleCollider cap = ent.collider as CapsuleCollider;
+            SphereCollider sph = ent.collider as SphereCollider;
+            if (cap != null) cap.radius = originalRadius;
+            else if (sph != null) sph.radius = originalRadius;
+        }
+        originalRadius = -1f;
     }
 
     public override void Update()
@@ -265,8 +341,6 @@ public class BitenState_Chase : NpcState, IEntityTrigger
         npc.Navigator.SetSpeed(currentSpeed);
         npc.Navigator.maxSpeed = currentSpeed;
 
-        npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(target.transform.position);
-
         float dist = Vector3.Distance(npc.transform.position, target.transform.position);
         if (dist < 3f)
         {
@@ -275,8 +349,29 @@ public class BitenState_Chase : NpcState, IEntityTrigger
             return;
         }
 
-        if (!npc.looker.PlayerInSight())
+        // 見えている間は常に最新位置を、見失っても一定時間は追い続ける
+        if (npc.looker.PlayerInSight())
+        {
+            lostSightTimer = 0f;
+            npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(target.transform.position);
+        }
+        else
+        {
+            lostSightTimer += Time.deltaTime * npc.TimeScale;
+            if (lostSightTimer < LOST_SIGHT_TRACK_TIME)
+                npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(target.transform.position);
+            // 以降は最後に追った位置まで行き、到着(DestinationEmpty)でうろつきに戻る
+        }
+    }
+
+    public override void DestinationEmpty()
+    {
+        base.DestinationEmpty();
+        // 見失った状態で目的地に着いたら諦める。見えている間は追跡を再設定する。
+        if (lostSightTimer >= LOST_SIGHT_TRACK_TIME || !npc.looker.PlayerInSight())
             npc.behaviorStateMachine.ChangeState(new BitenState_Wander(biten));
+        else
+            ChangeNavigationState(new NavigationState_TargetPlayer(npc, 63, target.transform.position));
     }
 
     public void EntityTriggerEnter(Entity otherEntity, Collider other, bool validCollision)

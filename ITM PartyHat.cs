@@ -25,8 +25,9 @@ using UnityEngine;
 /// その場合は、シーン上の MysteryRoom が持つアイテム抽選プール（items:
 /// WeightedItemObject[]、Mystery Room内で排出されるアイテム一覧）から
 /// 重み付き抽選で1つ選び、ITM_Present と同じ要領でプレイヤーの前に
-/// 直接スポーンする処理に分岐する（部屋を代用してイベントを無理に
-/// 発生させることはしない）。
+/// オフィスに直接スポーンする処理に分岐する（部屋を代用してイベントを無理に
+/// 発生させることはしない）。オフィスが1つも無いフロアでは目の前に生成する。
+/// ゲーム開始前のバルディ（HappyBaldi）のカウントダウン中は使用できない。
 ///
 /// 使用音は無し（即座に使い切る）。
 /// </summary>
@@ -53,11 +54,20 @@ public class ITM_PartyHat : Item
     {
         EnvironmentController ec = pm.ec;
 
+        // ゲーム開始前のバルディ（HappyBaldi）のカウントダウン中は使用できない。
+        // HappyBaldi はカウント終了時に Destroy されるので、シーンに居る間が「開始前」。
+        if (IsBaldiCountdownActive())
+        {
+            MyPlugin.Log.LogInfo("[PartyHat] Baldi's countdown is in progress — not using item.");
+            return false;
+        }
+
         // 既にPartyイベントが進行中なら二重発生させない
         if (ec.GetEvent(RandomEventType.Party) != null)
         {
-            MyPlugin.Log.LogInfo("[PartyHat] Party event already active — not using item.");
-            return false;
+            // 二重には起こせないので、これも「起こせなかった場合」として、オフィスにアイテムを生成する
+            MyPlugin.Log.LogInfo("[PartyHat] Party event already active — spawning a party item in the office instead.");
+            return SpawnPartyItem(pm);
         }
 
         // Partyイベントにはオフィス(office)部屋が必要。
@@ -136,9 +146,41 @@ public class ITM_PartyHat : Item
     // ------------------------------------------------------------------ //
     private bool SpawnPartyItem(PlayerManager pm)
     {
-        if (!SpawnPartyItemAt(GetSpawnPosition(pm))) return false;
+        // Partyイベントを起こせなかった場合は、目の前ではなくオフィスに生成する
+        // （バニラの PartyEvent と同じ「部屋の中央・高さ5」）。
+        // オフィスが1つも無いフロアでは置き場所が無いので、従来どおり目の前に生成する。
+        Vector3 pos;
+        if (!TryGetOfficeSpawnPosition(pm.ec, out pos))
+        {
+            MyPlugin.Log.LogInfo("[PartyHat] No office available — spawning in front of the player instead.");
+            pos = GetSpawnPosition(pm);
+        }
+
+        if (!SpawnPartyItemAt(pos)) return false;
         Object.Destroy(gameObject);
         return true;
+    }
+
+    /// <summary>ランダムなオフィスの中央（高さ5）を返す。オフィスが無ければ false。</summary>
+    private static bool TryGetOfficeSpawnPosition(EnvironmentController ec, out Vector3 pos)
+    {
+        pos = Vector3.zero;
+        if (ec == null || ec.offices == null || ec.offices.Count == 0) return false;
+
+        RoomController office = ec.offices[Random.Range(0, ec.offices.Count)];
+        if (office == null) return false;
+
+        pos = ec.RealRoomMid(office);
+        pos.y = 5f;
+        MyPlugin.Log.LogInfo($"[PartyHat] Spawning party item in an office at {pos}");
+        return true;
+    }
+
+    /// <summary>ゲーム開始前の、バルディ（HappyBaldi）のカウントダウン中か。</summary>
+    private static bool IsBaldiCountdownActive()
+    {
+        HappyBaldi hb = Object.FindObjectOfType<HappyBaldi>();
+        return hb != null && hb.gameObject.activeInHierarchy;
     }
 
     /// <summary>Party実行不可分岐と同じ抽選・同じPickup生成で、指定位置にアイテムをスポーンする。</summary>

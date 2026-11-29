@@ -40,6 +40,13 @@ public class MrKtPlayer : NPC
         // スクワッシュ中は能力発動しない
         Entity ent = GetComponent<Entity>();
         if (ent != null && ent.Squished) return;
+        // GravityEvent で上下が反転している場合、プレイヤーと向き（天井/床）が違う Mrkt は置き換えしない
+        try
+        {
+            Entity pEnt = pm.plm != null ? pm.plm.Entity : null;
+            if (ent != null && pEnt != null && ent.Flipped != pEnt.Flipped) return;
+        }
+        catch { }
         // ネームタグ中はアイテム置き換えしない
         if (SpriteHelper.HasNametag(pm)) return;
         activated = true;

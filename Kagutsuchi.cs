@@ -384,7 +384,6 @@ public class Kagutsuchi : NPC
     public void TryTouch(PlayerManager pm)
     {
         if (pm == null) return;
-        if (IsSquished) return;
         if (SpriteHelper.HasNametag(pm)) return;
         if (FireSuppressed) return; // 消火中の再接触は無視（延長しない）
         if (Time.time < noTouchUntil) return; // 出現直後は重なっていても無視
