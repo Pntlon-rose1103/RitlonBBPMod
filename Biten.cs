@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using MTM101BaldAPI;
 using MTM101BaldAPI.ObjectCreation;
 using MTM101BaldAPI.Registers;
@@ -272,7 +273,7 @@ public class BitenState_Chase : NpcState, IEntityTrigger
                 addedObstacles.Add(o);
             }
         }
-        if (addedObstacles.Count > 0) npc.Navigator.TempOpenObstacles();
+        if (addedObstacles.Count > 0) CallNav("TempOpenObstacles");
 
         ShrinkCollider();
         ChangeNavigationState(new NavigationState_TargetPlayer(npc, 63, target.transform.position));
@@ -284,24 +285,39 @@ public class BitenState_Chase : NpcState, IEntityTrigger
         RestoreCollider();
         if (addedObstacles.Count > 0)
         {
-            npc.Navigator.TempCloseObstacles();
+            CallNav("TempCloseObstacles");
             foreach (PassableObstacle o in addedObstacles) npc.Navigator.passableObstacles.Remove(o);
             addedObstacles.Clear();
         }
     }
 
+    // Navigator の非公開メソッドをリフレクションで呼ぶ
+    void CallNav(string method)
+    {
+        try { AccessTools.Method(typeof(Navigator), method)?.Invoke(npc.Navigator, null); }
+        catch (System.Exception e) { MyPlugin.Log.LogWarning("[Biten] " + method + " failed: " + e.Message); }
+    }
+
+    // Entity.collider は非公開なので、本体のコライダーを子要素から探す
+    Collider GetBodyCollider()
+    {
+        foreach (Collider c in npc.GetComponentsInChildren<Collider>())
+            if (!c.isTrigger) return c;
+        return npc.GetComponentInChildren<Collider>();
+    }
+
     void ShrinkCollider()
     {
-        Entity ent = npc.GetComponent<Entity>();
-        if (ent == null || ent.collider == null) return;
-        CapsuleCollider cap = ent.collider as CapsuleCollider;
+        Collider col = GetBodyCollider();
+        if (col == null) return;
+        CapsuleCollider cap = col as CapsuleCollider;
         if (cap != null)
         {
             originalRadius = cap.radius;
             cap.radius = originalRadius * CHASE_COLLIDER_SCALE;
             return;
         }
-        SphereCollider sph = ent.collider as SphereCollider;
+        SphereCollider sph = col as SphereCollider;
         if (sph != null)
         {
             originalRadius = sph.radius;
@@ -312,11 +328,11 @@ public class BitenState_Chase : NpcState, IEntityTrigger
     void RestoreCollider()
     {
         if (originalRadius < 0f) return;
-        Entity ent = npc.GetComponent<Entity>();
-        if (ent != null && ent.collider != null)
+        Collider col = GetBodyCollider();
+        if (col != null)
         {
-            CapsuleCollider cap = ent.collider as CapsuleCollider;
-            SphereCollider sph = ent.collider as SphereCollider;
+            CapsuleCollider cap = col as CapsuleCollider;
+            SphereCollider sph = col as SphereCollider;
             if (cap != null) cap.radius = originalRadius;
             else if (sph != null) sph.radius = originalRadius;
         }
