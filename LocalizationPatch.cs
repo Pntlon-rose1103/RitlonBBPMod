@@ -56,7 +56,7 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "PartyHat_desc",          "Party Hat\nStarts a party!" },
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
-        { "Waterbottle_desc",       "Waterbottle\nUses 1.0 per use: restores stamina and puts out nearby fires! Charge 0.1 per click at a water fountain (max 3.0)." },
+        { "Waterbottle_desc",       "Waterbottle\nUses 1.0 per use to restore stamina. Putting out fires costs extra (0.1 per fire, 0.8 for an elevator) if enough water remains. Charge 0.1 per click at a water fountain (max 3.0)." },
 
         // ---- メインメニューの Extreme モードボタン ----
         { "Men_Extreme",            "EX" },

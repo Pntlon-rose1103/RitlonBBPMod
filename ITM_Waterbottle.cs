@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using MTM101BaldAPI;
@@ -24,6 +25,8 @@ public class ITM_Waterbottle : Item
     // 残量は 0.0〜3.0 を 0.1 刻みの整数（1/10 単位）で持つ: 0〜30
     public const int MAX_CHARGES = 30;   // 3.0
     const int USE_COST = 10;             // 1回の使用で 1.0 消費
+    const int FIRE_COST = 1;             // 炎1個の消火で追加 0.1 消費
+    const int ELEVATOR_COST = 8;         // エレベーターの消火で追加 0.8 消費
     const int FILL_STEP = 1;             // 水飲み場1クリックで 0.1 チャージ
     const float STAMINA_RATIO = 0.2f;     // スタミナ最大値の20%
     const float CELL = 10f;
@@ -55,12 +58,35 @@ public class ITM_Waterbottle : Item
         if (pm.plm != null)
             pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
 
-        // 周囲の炎を消火
-        int extinguished = ExtinguishAround(pm.transform.position);
-        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - USE_COST) / 10f:0.0}). Extinguished {extinguished} fires.");
+        // 周囲の炎を調べる。消火には追加コストがかかる:
+        //   通常の炎: 1個につき 0.1 / エレベーターの炎: 0.8（炎の個数には数えない）
+        // 追加コストを払いきれない（残量が足りない）場合は、消火せずスタミナ回復だけ行う。
+        List<FireWall> normalFires = new List<FireWall>();
+        List<ElevatorFireGuard> elevators = new List<ElevatorFireGuard>();
+        CollectFires(pm.transform.position, normalFires, elevators);
 
-        // 残量を 1.0 減らす（スロットを差し替え。アイテム自体は消費しない）
-        itm.SetItem(Variants[charges - USE_COST], slot);
+        int extra = normalFires.Count * FIRE_COST + elevators.Count * ELEVATOR_COST;
+        int remaining = charges - USE_COST;
+        int cost = USE_COST;
+        int extinguished = 0;
+        if (extra > 0 && remaining >= extra)
+        {
+            foreach (FireWall fw in normalFires) { fw.Extinguish(); extinguished++; }
+            foreach (ElevatorFireGuard g in elevators)
+            {
+                if (g.fire != null && !g.fire.Extinguished) g.fire.Extinguish();
+                if (g.fire2 != null && !g.fire2.Extinguished) g.fire2.Extinguish();
+                extinguished++;
+            }
+            cost += extra;
+        }
+        else if (extra > 0)
+            MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water to extinguish (need extra {extra / 10f:0.0}, have {remaining / 10f:0.0}) — stamina only.");
+
+        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - cost) / 10f:0.0}). Extinguished {extinguished}.");
+
+        // 残量を減らす（スロットを差し替え。アイテム自体は消費しない）
+        itm.SetItem(Variants[charges - cost], slot);
         Destroy(gameObject);
         return false;
     }
@@ -90,18 +116,29 @@ public class ITM_Waterbottle : Item
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Sip sound failed: " + ex.Message); }
     }
 
-    static int ExtinguishAround(Vector3 origin)
+    // 範囲内の炎を集める。エレベーターの炎（ElevatorFireGuard の fire/fire2）は通常の炎と分ける
+    static void CollectFires(Vector3 origin, List<FireWall> normal, List<ElevatorFireGuard> elevators)
     {
-        int count = 0;
+        HashSet<FireWall> elevatorFires = new HashSet<FireWall>();
+        foreach (ElevatorFireGuard g in Object.FindObjectsOfType<ElevatorFireGuard>())
+        {
+            if (g == null) continue;
+            if (g.fire != null) elevatorFires.Add(g.fire);
+            if (g.fire2 != null) elevatorFires.Add(g.fire2);
+            if (InRange(g.fire, origin) || InRange(g.fire2, origin)) elevators.Add(g);
+        }
         foreach (FireWall fw in Object.FindObjectsOfType<FireWall>())
         {
-            if (fw == null || fw.Extinguished) continue;
-            Vector3 d = fw.transform.position - origin; d.y = 0f; // 水平距離（炎の高さは無視）
-            if (d.magnitude > FIRE_RANGE) continue;
-            fw.Extinguish();
-            count++;
+            if (elevatorFires.Contains(fw)) continue;
+            if (InRange(fw, origin)) normal.Add(fw);
         }
-        return count;
+    }
+
+    static bool InRange(FireWall fw, Vector3 origin)
+    {
+        if (fw == null || fw.Extinguished) return false;
+        Vector3 d = fw.transform.position - origin; d.y = 0f; // 水平距離（炎の高さは無視）
+        return d.magnitude <= FIRE_RANGE;
     }
 
     static int GetCharges(ItemObject io)
