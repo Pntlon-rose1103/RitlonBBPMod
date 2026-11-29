@@ -185,7 +185,6 @@ public class ITM_Waterbottle : Item
 
         waterbottleType = EnumExtensions.ExtendEnum<Items>("Waterbottle");
 
-        // 3回分のボトルから登録（FindByEnum が最初に満タンを返すように）
         for (int c = MAX_CHARGES; c >= 0; c--)
         {
             ItemObject item = ScriptableObject.CreateInstance<ItemObject>();
@@ -199,13 +198,14 @@ public class ITM_Waterbottle : Item
             item.nameKey = "Waterbottle_" + c;   // "Waterbottle (n)" は LocalizationPatch 側
             item.descKey = "Waterbottle_desc";
             Object.DontDestroyOnLoad(item);
-
-            ItemMetaData meta = new ItemMetaData(MyPlugin.Instance.Info, item);
-            meta.flags = ItemFlags.MultipleUse;
-            ItemMetaStorage.Instance.Add(meta);
-
             Variants[c] = item;
         }
+
+        // 同じ itemType の4バージョンを1つのメタにまとめる（itemObjects[0] = 満タン）
+        ItemMetaData meta = new ItemMetaData(MyPlugin.Instance.Info,
+            new ItemObject[] { Variants[3], Variants[2], Variants[1], Variants[0] });
+        meta.flags = ItemFlags.MultipleUse;
+        ItemMetaStorage.Instance.Add(meta);
         MyPlugin.Log.LogInfo("Waterbottle registered (charges 0-" + MAX_CHARGES + ").");
     }
 }
