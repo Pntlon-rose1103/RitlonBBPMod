@@ -56,10 +56,10 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "PartyHat_desc",          "Party Hat\nStarts a party!" },
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
-        { "Waterbottle_0",          "Waterbottle (0)" },
-        { "Waterbottle_1",          "Waterbottle (1)" },
-        { "Waterbottle_2",          "Waterbottle (2)" },
-        { "Waterbottle_3",          "Waterbottle (3)" },
+        { "Waterbottle_0",          "(0) Waterbottle" },
+        { "Waterbottle_1",          "(1) Waterbottle" },
+        { "Waterbottle_2",          "(2) Waterbottle" },
+        { "Waterbottle_3",          "(3) Waterbottle" },
         { "Waterbottle_desc",       "Waterbottle\nRestores stamina and puts out nearby fires! Refill it at a water fountain." },
 
         // ---- メインメニューの Extreme モードボタン ----

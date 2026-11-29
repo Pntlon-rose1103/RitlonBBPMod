@@ -12,7 +12,7 @@ using UnityEngine;
 //                 （エレベーターは ElevatorFireGuard が消火を検知して元の状態に戻す）。
 //   - 水飲み場(WaterFountain)をクリックすると、持っているボトルが 3 回分まで満タンになる。
 //   - 休憩ラウンジ(Pitstop)に来た時、プレイヤーがボトルを1本も持っていなければ
-//     緑ロッカーの前方 SPAWN_CELLS マスに1本生成される。
+//     緑ロッカーの前方 SPAWN_CELLS マスに1本（残り0回の状態で）生成される。
 //
 //   実装方針:
 //     残り回数 0〜3 の4つの ItemObject を作り（同じ itemType）、使用のたびに
@@ -132,10 +132,10 @@ public class ITM_Waterbottle : Item
             Pickup template = ITM_PartyHat.GetPickupTemplate();
             if (template == null) return;
             Pickup pickup = Object.Instantiate(template, pos, Quaternion.identity);
-            pickup.item = Variants[MAX_CHARGES];
+            pickup.item = Variants[0]; // 最初は空(0)から。水飲み場で補充する
             pickup.free = true;
             pickup.gameObject.SetActive(true);
-            if (pickup.itemSprite != null) pickup.itemSprite.sprite = Variants[MAX_CHARGES].itemSpriteLarge;
+            if (pickup.itemSprite != null) pickup.itemSprite.sprite = Variants[0].itemSpriteLarge;
             pickup.gameObject.name = "Item_Waterbottle";
             MyPlugin.Log.LogInfo("[Waterbottle] Spawned in lounge at " + pos);
         }
@@ -195,7 +195,7 @@ public class ITM_Waterbottle : Item
             item.itemSpriteLarge = spriteLarge;
             item.price = 100;
             item.addToInventory = true;
-            item.nameKey = "Waterbottle_" + c;   // "Waterbottle (n)" は LocalizationPatch 側
+            item.nameKey = "Waterbottle_" + c;   // "(n) Waterbottle" は LocalizationPatch 側
             item.descKey = "Waterbottle_desc";
             Object.DontDestroyOnLoad(item);
             Variants[c] = item;
