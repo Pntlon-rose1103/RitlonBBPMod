@@ -14,7 +14,7 @@ using UnityEngine;
 //       （メンテナンス＝ブレーカー停電とは別管理。メンテナンスの復旧では直らない）
 //   ・接触後は 10 秒プレイヤーから離れ（見られていても動く）、最寄りの普通のドアに入り、
 //       入ってから 2 秒動いて静止する
-//   ・静止した Ringo に、フロア上に生まれた Moonstone を「すべて」持ってクリックすると復旧
+//   ・静止した Ringo に、フロア上に生まれた Moonstone を持ってクリックして渡す（分けて渡してもOK）。規定数がそろうと復旧
 //       （F1=1個 / F2=2個 / F3以降=3個。持っていないと復旧しない）
 // =====================================================================
 public class Ringo : NPC, IClickable<int>
@@ -78,12 +78,16 @@ public class Ringo : NPC, IClickable<int>
         if (pm == null || dir == null || !dir.Blackout) return;
 
         int held = ITM_Moonstone.CountHeld(pm);
-        if (held < dir.StoneTotal)
+        if (held <= 0)
         {
-            MyPlugin.Log.LogInfo($"[Ringo] Not enough Moonstones ({held}/{dir.StoneTotal}).");
+            MyPlugin.Log.LogInfo($"[Ringo] No Moonstones held ({dir.Delivered}/{dir.StoneTotal} delivered).");
             return;
         }
+        // 持っている分だけ渡せる（何回かに分けてもOK）。規定数に達したら復旧
         ITM_Moonstone.RemoveAll(pm);
+        dir.Delivered += held;
+        MyPlugin.Log.LogInfo($"[Ringo] Received {held} Moonstone(s) ({dir.Delivered}/{dir.StoneTotal}).");
+        if (dir.Delivered < dir.StoneTotal) return;
         dir.Restore();
         IsFrozen = false;
         if (clickObj != null) clickObj.SetActive(false);
@@ -310,6 +314,7 @@ public class RingoDirector : MonoBehaviour
     public static bool BlackoutActive { get { return Instance != null && Instance.blackout; } }
     public bool Blackout { get { return blackout; } }
     public int StoneTotal { get { return total; } }
+    public int Delivered;               // Ringo に渡した Moonstone の数
 
     const float SLOW_PER_STONE = 0.10f;
 
@@ -344,6 +349,7 @@ public class RingoDirector : MonoBehaviour
     {
         if (blackout || ec == null) return;
         blackout = true;
+        Delivered = 0;
         darkened.Clear();
         foreach (RoomController rc in ec.rooms)
         {
