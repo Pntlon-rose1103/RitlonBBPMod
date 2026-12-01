@@ -8,87 +8,128 @@ using UnityEngine;
 // =====================================================================
 // Waterbottle
 //   グラップリングフックと同じ「残量つき」アイテム（名前に (n) が付く）。
-//   - 使用すると: スタミナを最大値の20%回復し、周囲 FIRE_RANGE の炎（FireWall）を消火する。
-//                 ドア／エレベーターの炎も FireWall なので同時に消える
-//                 （エレベーターは ElevatorFireGuard が消火を検知して元の状態に戻す）。
-//   - 水飲み場(WaterFountain)をクリックすると、持っているボトルが 3 回分まで満タンになる。
+//   - 使用（クリック先で機能が分かれる）:
+//       炎を直接クリック → その炎を消火（0.3消費） / 燃えているエレベーターを直接クリック → 消火（1.0消費）
+//       どちらでもない → スタミナを最大値の30%回復（1.0消費・消火しない）
+//       （エレベーターの炎は ElevatorFireGuard が消火を検知して元の状態に戻す）
+//   - 水飲み場(WaterFountain)をクリックすると、持っているボトルが 0.1 ずつチャージされる（上限 2.0）。
 //   - 休憩ラウンジ(Pitstop)に来た時、プレイヤーがボトルを1本も持っていなければ
 //     緑ロッカーの前方 SPAWN_CELLS マスに1本（0.0 の状態で）生成される。
 //
 //   実装方針:
-//     残り回数 0〜3 の4つの ItemObject を作り（同じ itemType）、使用のたびに
-//     グラップリングフックと同様に現在のスロットを1段階下の ItemObject に差し替える。
-//     0回のボトルは使えず（水飲み場で補充するまで持ち続ける）。
+//     残量 0.0〜2.0（0.1刻み）の21個の ItemObject を作り（同じ itemType）、使用のたびに
+//     グラップリングフックと同様に現在のスロットを残量の違う ItemObject に差し替える。
+//     炎には衝突判定が無いため、クリック先の炎はカメラのレイとスプライト範囲の交差で判定する。
 // =====================================================================
 public class ITM_Waterbottle : Item
 {
-    // 残量は 0.0〜3.0 を 0.1 刻みの整数（1/10 単位）で持つ: 0〜30
-    public const int MAX_CHARGES = 30;   // 3.0
-    const int USE_COST = 10;             // 1回の使用で 1.0 消費
-    const int FIRE_COST = 1;             // 炎1個の消火で追加 0.1 消費
-    const int ELEVATOR_COST = 8;         // エレベーターの消火で追加 0.8 消費
+    // 残量は 0.0〜2.0 を 0.1 刻みの整数（1/10 単位）で持つ: 0〜20
+    public const int MAX_CHARGES = 20;   // 2.0
+    const int STAMINA_COST = 10;         // スタミナ回復のみ: 1.0 消費
+    const int FIRE_COST = 3;             // 炎を消火: 0.3 消費
+    const int ELEVATOR_COST = 10;        // 燃えているエレベーターを消火: 1.0 消費
     const int FILL_STEP = 1;             // 水飲み場1クリックで 0.1 チャージ
-    const float STAMINA_RATIO = 0.2f;     // スタミナ最大値の20%
+    const float STAMINA_RATIO = 0.3f;    // スタミナ最大値の30%
     const float CELL = 10f;
-    const float FIRE_RANGE = 1.5f * CELL; // 周囲1.5マス
     const int SPAWN_CELLS = 3;            // 緑ロッカーの前方マス数
 
-    // 残量 0.0..3.0（0.1刻み = 31段階）に対応する ItemObject
+    // 残量 0.0..2.0（0.1刻み = 21段階）に対応する ItemObject
     static readonly ItemObject[] Variants = new ItemObject[MAX_CHARGES + 1];
     static Items waterbottleType;
 
-    // ---------------- 使用 ---------------- //
+    // ---------------- 使用 ----------------
+    // 機能は「クリック先」で分かれる（スタミナ回復と消火は別々）:
+    //   ・炎を直接クリック            : その炎を消火（0.3消費・スタミナ回復なし）
+    //   ・燃えているエレベーターを直接クリック: エレベーターの炎を消火（1.0消費・スタミナ回復なし）
+    //   ・それ以外をクリック           : スタミナ回復のみ（1.0消費・消火しない）
+    // 残量が必要コストに足りない時は何も起きず、消費もしない。
     public override bool Use(PlayerManager pm)
     {
         ItemManager itm = pm.itm;
         int slot = itm.selectedItem;
         int charges = GetCharges(itm.items[slot]);
+        Destroy(gameObject); // このItem実体は使い捨て（残量はスロットのItemObjectで管理）
 
-        if (charges < USE_COST)
+        if (charges < 0) return false;
+
+        FireWall target = FindClickedFire(pm);
+        int cost;
+        if (target != null)
         {
-            MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water ({charges / 10f:0.0} < 1.0) — refill at a water fountain.");
-            Destroy(gameObject);
-            return false; // 使えない（消費もしない）
-        }
-
-        // 水飲み場と同じ飲む音を鳴らす
-        PlaySip();
-
-        // スタミナ回復
-        if (pm.plm != null)
-            pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
-
-        // 周囲の炎を調べる。消火には追加コストがかかる:
-        //   通常の炎: 1個につき 0.1 / エレベーターの炎: 0.8（炎の個数には数えない）
-        // 追加コストを払いきれない（残量が足りない）場合は、消火せずスタミナ回復だけ行う。
-        List<FireWall> normalFires = new List<FireWall>();
-        List<ElevatorFireGuard> elevators = new List<ElevatorFireGuard>();
-        CollectFires(pm.transform.position, normalFires, elevators);
-
-        int extra = normalFires.Count * FIRE_COST + elevators.Count * ELEVATOR_COST;
-        int remaining = charges - USE_COST;
-        int cost = USE_COST;
-        int extinguished = 0;
-        if (extra > 0 && remaining >= extra)
-        {
-            foreach (FireWall fw in normalFires) { fw.Extinguish(); extinguished++; }
-            foreach (ElevatorFireGuard g in elevators)
+            ElevatorFireGuard guard = FindElevatorGuard(target);
+            cost = guard != null ? ELEVATOR_COST : FIRE_COST;
+            if (charges < cost)
             {
-                if (g.fire != null && !g.fire.Extinguished) g.fire.Extinguish();
-                if (g.fire2 != null && !g.fire2.Extinguished) g.fire2.Extinguish();
-                extinguished++;
+                MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water to extinguish ({charges / 10f:0.0} < {cost / 10f:0.0}).");
+                return false;
             }
-            cost += extra;
+            if (guard != null)
+            {
+                if (guard.fire != null && !guard.fire.Extinguished) guard.fire.Extinguish();
+                if (guard.fire2 != null && !guard.fire2.Extinguished) guard.fire2.Extinguish();
+                MyPlugin.Log.LogInfo("[Waterbottle] Extinguished an elevator fire.");
+            }
+            else
+            {
+                target.Extinguish();
+                MyPlugin.Log.LogInfo("[Waterbottle] Extinguished a fire.");
+            }
         }
-        else if (extra > 0)
-            MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water to extinguish (need extra {extra / 10f:0.0}, have {remaining / 10f:0.0}) — stamina only.");
+        else
+        {
+            cost = STAMINA_COST;
+            if (charges < cost)
+            {
+                MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water ({charges / 10f:0.0} < 1.0) — refill at a water fountain.");
+                return false;
+            }
+            if (pm.plm != null)
+                pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
+            MyPlugin.Log.LogInfo("[Waterbottle] Restored stamina.");
+        }
 
-        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - cost) / 10f:0.0}). Extinguished {extinguished}.");
+        PlaySip();
+        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - cost) / 10f:0.0}).");
 
         // 残量を減らす（スロットを差し替え。アイテム自体は消費しない）
         itm.SetItem(Variants[charges - cost], slot);
-        Destroy(gameObject);
         return false;
+    }
+
+    // 視線の先（クリック位置）にある炎を探す。炎にはコライダーが無いので、
+    // カメラのレイと炎のスプライト範囲(Bounds)の交差で判定する（到達距離はプレイヤーのクリック距離）。
+    static FireWall FindClickedFire(PlayerManager pm)
+    {
+        try
+        {
+            Transform cam = Singleton<CoreGameManager>.Instance.GetCamera(pm.playerNumber).transform;
+            Ray ray = new Ray(cam.position, cam.forward);
+            float reach = pm.pc != null ? pm.pc.Reach : 10f;
+
+            FireWall best = null; float bestDist = float.MaxValue;
+            foreach (FireWall fw in Object.FindObjectsOfType<FireWall>())
+            {
+                if (fw == null || fw.Extinguished) continue;
+                SpriteRenderer sr = fw.GetComponentInChildren<SpriteRenderer>();
+                if (sr == null || !sr.enabled) continue;
+                Bounds b = sr.bounds;
+                float d;
+                if (!b.IntersectRay(ray, out d)) continue;
+                if (d > reach) continue;
+                if (d < bestDist) { bestDist = d; best = fw; }
+            }
+            return best;
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Click target lookup failed: " + ex.Message); }
+        return null;
+    }
+
+    // その炎が燃えているエレベーター（ElevatorFireGuard）の炎なら、そのガードを返す
+    static ElevatorFireGuard FindElevatorGuard(FireWall fw)
+    {
+        foreach (ElevatorFireGuard g in Object.FindObjectsOfType<ElevatorFireGuard>())
+            if (g != null && (g.fire == fw || g.fire2 == fw)) return g;
+        return null;
     }
 
     static SoundObject audSip;
@@ -114,31 +155,6 @@ public class ITM_Waterbottle : Item
                 Singleton<CoreGameManager>.Instance.audMan.PlaySingle(audSip);
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Sip sound failed: " + ex.Message); }
-    }
-
-    // 範囲内の炎を集める。エレベーターの炎（ElevatorFireGuard の fire/fire2）は通常の炎と分ける
-    static void CollectFires(Vector3 origin, List<FireWall> normal, List<ElevatorFireGuard> elevators)
-    {
-        HashSet<FireWall> elevatorFires = new HashSet<FireWall>();
-        foreach (ElevatorFireGuard g in Object.FindObjectsOfType<ElevatorFireGuard>())
-        {
-            if (g == null) continue;
-            if (g.fire != null) elevatorFires.Add(g.fire);
-            if (g.fire2 != null) elevatorFires.Add(g.fire2);
-            if (InRange(g.fire, origin) || InRange(g.fire2, origin)) elevators.Add(g);
-        }
-        foreach (FireWall fw in Object.FindObjectsOfType<FireWall>())
-        {
-            if (elevatorFires.Contains(fw)) continue;
-            if (InRange(fw, origin)) normal.Add(fw);
-        }
-    }
-
-    static bool InRange(FireWall fw, Vector3 origin)
-    {
-        if (fw == null || fw.Extinguished) return false;
-        Vector3 d = fw.transform.position - origin; d.y = 0f; // 水平距離（炎の高さは無視）
-        return d.magnitude <= FIRE_RANGE;
     }
 
     static int GetCharges(ItemObject io)
@@ -300,7 +316,7 @@ public class ITM_Waterbottle : Item
             item.descKey = "Waterbottle_desc";
             Object.DontDestroyOnLoad(item);
             Variants[c] = item;
-            // 表示名: "(0.0) Waterbottle" 〜 "(3.0) Waterbottle"
+            // 表示名: "(0.0) Waterbottle" 〜 "(2.0) Waterbottle"
             LocalizationManager_GetLocalizedText_Patch.ModText[item.nameKey] =
                 "(" + (c / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ") Waterbottle";
         }
@@ -309,6 +325,6 @@ public class ITM_Waterbottle : Item
         ItemMetaData meta = new ItemMetaData(MyPlugin.Instance.Info, (ItemObject[])Variants.Clone());
         meta.flags = ItemFlags.MultipleUse;
         ItemMetaStorage.Instance.Add(meta);
-        MyPlugin.Log.LogInfo("Waterbottle registered (0.0-3.0).");
+        MyPlugin.Log.LogInfo("Waterbottle registered (0.0-2.0).");
     }
 }
