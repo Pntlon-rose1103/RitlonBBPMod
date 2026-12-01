@@ -99,6 +99,7 @@
     <Compile Include="ITM_Waterbottle.cs" />
     <Compile Include="ITM_Moonstone.cs" />
     <Compile Include="Ringo.cs" />
+    <Compile Include="FilledMapCarryOver.cs" />
     <Compile Include="Kagutsuchi.cs" />
     <Compile Include="Kemoneko.cs" />
     <Compile Include="LevelStudioIntegration.cs" />

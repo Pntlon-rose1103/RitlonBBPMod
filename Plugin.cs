@@ -69,6 +69,7 @@ public class MyPlugin : BaseUnityPlugin
         LoungeGirl.Install(harmony);
         ITM_Waterbottle.Install(harmony);
         RingoDirector.Install(harmony);
+        FilledMapCarryOver.Install(harmony);
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
         // 属性ベース([HarmonyPatch])のPatchAll()自動検出では、このメソッドに対して
