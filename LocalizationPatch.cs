@@ -56,6 +56,8 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "PartyHat_desc",          "Party Hat\nStarts a party!" },
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
+        { "Moonstone",              "Moonstone" },
+        { "Moonstone_desc",         "Moonstone\nBring them all to Ringo to restore the power. Each one slows you by 10%." },
         { "Waterbottle_desc",       "Waterbottle\nClick to restore stamina (1.0). Click a fire to put it out (0.3), or a burning elevator (1.0). Charge 0.1 per click at a water fountain (max 2.0)." },
 
         // ---- メインメニューの Extreme モードボタン ----
@@ -79,6 +81,7 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "Ed_Tool_item_partyhat_Desc",         "Starts a party!" },
         { "Ed_Tool_item_acola",                 "ACOLA" },
         { "Ed_Tool_item_acola_Desc",            "B Soda's rival — its overflowing fizz blocks your sight too!" },
+        { "Ed_Tool_item_moonstone",             "Moonstone" },
         { "Ed_Tool_item_waterbottle",           "Waterbottle" },
         { "Ed_Tool_item_waterbottle_Desc",      "Restores stamina and puts out nearby fires. Refill it at a water fountain." },
     };

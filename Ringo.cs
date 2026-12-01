@@ -1,0 +1,539 @@
+using HarmonyLib;
+using MTM101BaldAPI;
+using MTM101BaldAPI.ObjectCreation;
+using MTM101BaldAPI.Registers;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEngine;
+
+// =====================================================================
+// Ringo（リンゴ）
+//   ・プレイヤーに見られていない間だけ近づいてくる（見られると止まる）
+//   ・接触すると停電: 全部屋の電気とノート系マシーンが止まり、エレベーターも動かなくなる
+//       （メンテナンス＝ブレーカー停電とは別管理。メンテナンスの復旧では直らない）
+//   ・接触後は 10 秒プレイヤーから離れ（見られていても動く）、最寄りの普通のドアに入り、
+//       入ってから 2 秒動いて静止する
+//   ・静止した Ringo に、フロア上に生まれた Moonstone を「すべて」持ってクリックすると復旧
+//       （F1=1個 / F2=2個 / F3以降=3個。持っていないと復旧しない）
+// =====================================================================
+public class Ringo : NPC, IClickable<int>
+{
+    public const float SPEED = 28f;           // 近づく／離れる速さ
+    public const float TOUCH_DISTANCE = 4f;   // 接触判定
+    public const float RETREAT_TIME = 10f;    // 接触後に離れる秒数
+    public const float INSIDE_MOVE_TIME = 2f; // ドアに入ってから動く秒数
+    public const float SCALE = 3.25f;
+
+    public bool IsFrozen;
+    GameObject clickObj;
+
+    public override void Initialize()
+    {
+        base.Initialize();
+        IsFrozen = false;
+        RingoDirector.Get(ec);
+        SetMoveSpeed(SPEED);
+        behaviorStateMachine.ChangeState(new RingoState_Approach(this));
+    }
+
+    public void SetMoveSpeed(float speed)
+    {
+        navigator.SetSpeed(speed);
+        navigator.maxSpeed = speed;
+    }
+
+    // 接触：停電を起こして逃走開始
+    public void OnTouch()
+    {
+        if (RingoDirector.BlackoutActive) return;
+        RingoDirector dir = RingoDirector.Get(ec);
+        dir.Begin(this);
+        behaviorStateMachine.ChangeState(new RingoState_Retreat(this));
+    }
+
+    // 静止中だけクリックできるコライダーを付ける
+    public void SetClickable(bool on)
+    {
+        IsFrozen = on;
+        if (clickObj == null)
+        {
+            clickObj = new GameObject("RingoClick");
+            clickObj.transform.SetParent(transform, false);
+            int layer = LoungeGirl.PickClickLayer();
+            if (layer >= 0) clickObj.layer = layer;
+            CapsuleCollider cap = clickObj.AddComponent<CapsuleCollider>();
+            cap.radius = 3f; cap.height = 10f; cap.isTrigger = true;
+            clickObj.AddComponent<RingoClickRelay>().ringo = this;
+        }
+        clickObj.SetActive(on);
+    }
+
+    // ---- クリックで Moonstone を渡す ----
+    public void Clicked(int player)
+    {
+        if (!IsFrozen) return;
+        PlayerManager pm = Singleton<CoreGameManager>.Instance.GetPlayer(player);
+        RingoDirector dir = RingoDirector.Instance;
+        if (pm == null || dir == null || !dir.Blackout) return;
+
+        int held = ITM_Moonstone.CountHeld(pm);
+        if (held < dir.StoneTotal)
+        {
+            MyPlugin.Log.LogInfo($"[Ringo] Not enough Moonstones ({held}/{dir.StoneTotal}).");
+            return;
+        }
+        ITM_Moonstone.RemoveAll(pm);
+        dir.Restore();
+        IsFrozen = false;
+        if (clickObj != null) clickObj.SetActive(false);
+        // 復旧後は再び近づいてくる（次の接触でまた停電＋新しい Moonstone）
+        SetMoveSpeed(SPEED);
+        behaviorStateMachine.ChangeState(new RingoState_Approach(this));
+    }
+    public void ClickableSighted(int player) { }
+    public void ClickableInSight(int player) { }
+    public void ClickableUnsighted(int player) { }
+    public bool ClickableHidden() { return false; }
+    public bool ClickableRequiresNormalHeight() { return false; }
+
+    public static void Register()
+    {
+        Texture2D poster = SpriteHelper.LoadTexture("Ringo_256.png");
+
+        Ringo npc = new NPCBuilder<Ringo>(MyPlugin.Instance.Info)
+            .SetName("Ringo")
+            .SetEnum("Ringo")
+            .SetMetaName("Ringo")
+            .SetPoster(
+                poster,
+                "Ringo",
+                "She creeps closer whenever you look away.\nTouch her and the lights go out...\nFind the Moonstones and bring them to her.")
+            .AddTrigger()
+            .AddLooker()
+            .AddSpawnableRoomCategories(RoomCategory.Hall)
+            .Build();
+
+        Sprite sprite = SpriteHelper.LoadSprite("Ringo_256.png");
+        npc.spriteRenderer[0].sprite = sprite;
+        EditorSprites.Register("Ringo", sprite);
+        npc.spriteRenderer[0].transform.localScale = new Vector3(SCALE, SCALE, SCALE);
+
+        MyPlugin.Log.LogInfo("Ringo registered.");
+    }
+}
+
+public class RingoClickRelay : MonoBehaviour, IClickable<int>
+{
+    public Ringo ringo;
+    public void Clicked(int player) { if (ringo != null) ringo.Clicked(player); }
+    public void ClickableSighted(int player) { }
+    public void ClickableInSight(int player) { }
+    public void ClickableUnsighted(int player) { }
+    public bool ClickableHidden() { return false; }
+    public bool ClickableRequiresNormalHeight() { return false; }
+}
+
+// =====================================================================
+// 近づく — 見られていない間だけ動く
+// =====================================================================
+public class RingoState_Approach : NpcState, IEntityTrigger
+{
+    Ringo ringo;
+    public RingoState_Approach(Ringo npc) : base(npc) { ringo = npc; }
+
+    public override void Enter()
+    {
+        base.Enter();
+        PlayerManager pm = (npc.ec.Players != null && npc.ec.Players.Length > 0) ? npc.ec.Players[0] : null;
+        Vector3 t = pm != null ? pm.transform.position : npc.transform.position;
+        ChangeNavigationState(new NavigationState_TargetPlayer(npc, 63, t));
+    }
+
+    public override void Update()
+    {
+        base.Update();
+        if (npc.ec.Players == null || npc.ec.Players.Length == 0) return;
+        PlayerManager pm = npc.ec.Players[0];
+        if (pm == null) return;
+
+        Vector3 diff = pm.transform.position - npc.transform.position; diff.y = 0f;
+        if (diff.magnitude <= Ringo.TOUCH_DISTANCE) { ringo.OnTouch(); return; }
+
+        // 見られている間は止まる
+        bool seen = npc.looker.PlayerInSight();
+        ringo.SetMoveSpeed(seen ? 0f : Ringo.SPEED);
+        npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(pm.transform.position);
+    }
+
+    public void EntityTriggerEnter(Entity otherEntity, Collider other, bool validCollision)
+    {
+        if (!validCollision) return;
+        PlayerManager pm = otherEntity != null ? otherEntity.GetComponent<PlayerManager>() : null;
+        if (pm == null && other != null) pm = other.GetComponentInParent<PlayerManager>();
+        if (pm != null) ringo.OnTouch();
+    }
+    public void EntityTriggerStay(Entity otherEntity, Collider other, bool validCollision) { EntityTriggerEnter(otherEntity, other, validCollision); }
+    public void EntityTriggerExit(Entity otherEntity, Collider other, bool validCollision) { }
+}
+
+// =====================================================================
+// 接触後 — 10秒離れる → 最寄りの普通のドアへ → 中で2秒動く → 静止
+//   （この間は見られていても止まらない）
+// =====================================================================
+public class RingoState_Retreat : NpcState
+{
+    enum Phase { Flee, ToDoor, Inside }
+    Ringo ringo;
+    Phase phase = Phase.Flee;
+    float timer;
+    Vector3 target;
+    float stuck, lastRemain = float.MaxValue, checkTimer;
+
+    static readonly PropertyInfo piA = AccessTools.Property(typeof(Door), "aTile");
+    static readonly PropertyInfo piB = AccessTools.Property(typeof(Door), "bTile");
+
+    public RingoState_Retreat(Ringo npc) : base(npc) { ringo = npc; }
+
+    public override void Enter()
+    {
+        base.Enter();
+        ringo.SetMoveSpeed(Ringo.SPEED);
+        timer = Ringo.RETREAT_TIME;
+        PlayerManager pm = (npc.ec.Players != null && npc.ec.Players.Length > 0) ? npc.ec.Players[0] : null;
+        if (pm != null && pm.DijkstraMap != null)
+            ChangeNavigationState(new NavigationState_WanderFlee(npc, 63, pm.DijkstraMap));
+        else
+            ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
+    }
+
+    public override void Update()
+    {
+        base.Update();
+        float dt = Time.deltaTime * npc.TimeScale;
+
+        if (phase == Phase.Flee)
+        {
+            timer -= dt;
+            if (timer <= 0f) StartToDoor();
+        }
+        else if (phase == Phase.ToDoor)
+        {
+            Vector3 d = target - npc.transform.position; d.y = 0f;
+            float remain = d.magnitude;
+            checkTimer += dt;
+            if (checkTimer >= 0.3f)
+            {
+                checkTimer = 0f;
+                if (remain < lastRemain - 1f) { lastRemain = remain; stuck = 0f; } else stuck += 0.3f;
+            }
+            if (remain < 5f || stuck >= 8f)
+            {
+                phase = Phase.Inside;
+                timer = Ringo.INSIDE_MOVE_TIME;
+                ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
+            }
+        }
+        else // Inside
+        {
+            timer -= dt;
+            if (timer <= 0f) Freeze();
+        }
+    }
+
+    void StartToDoor()
+    {
+        Door best = null; Vector3 bestCenter = Vector3.zero; float bestD = float.MaxValue;
+        foreach (StandardDoor d in Object.FindObjectsOfType<StandardDoor>())
+        {
+            if (d == null) continue;
+            Vector3 c;
+            if (!DoorBurner.TryGetCenter(d, out c)) c = d.transform.position;
+            float dist = (c - npc.transform.position).sqrMagnitude;
+            if (dist < bestD) { bestD = dist; best = d; bestCenter = c; }
+        }
+        if (best == null) { Freeze(); return; }
+
+        // ドアの両側のマスのうち、いま居る側から遠い方（＝部屋の中）を目標にして、ドアをくぐらせる
+        Vector3 inside = bestCenter;
+        try
+        {
+            Cell a = piA != null ? piA.GetValue(best, null) as Cell : null;
+            Cell b = piB != null ? piB.GetValue(best, null) as Cell : null;
+            if (a != null && b != null)
+            {
+                float da = (a.FloorWorldPosition - npc.transform.position).sqrMagnitude;
+                float db = (b.FloorWorldPosition - npc.transform.position).sqrMagnitude;
+                inside = da > db ? a.FloorWorldPosition : b.FloorWorldPosition;
+            }
+        }
+        catch { }
+
+        target = inside;
+        phase = Phase.ToDoor;
+        lastRemain = float.MaxValue; stuck = 0f; checkTimer = 0f;
+        ringo.SetMoveSpeed(Ringo.SPEED);
+        ChangeNavigationState(new NavigationState_TargetPosition(npc, 63, target));
+        MyPlugin.Log.LogInfo("[Ringo] Heading into the nearest door.");
+    }
+
+    void Freeze()
+    {
+        ringo.SetMoveSpeed(0f);
+        ChangeNavigationState(new NavigationState_DoNothing(npc, 0));
+        ringo.SetClickable(true);
+        MyPlugin.Log.LogInfo("[Ringo] Frozen. Waiting for the Moonstones.");
+    }
+}
+
+// =====================================================================
+// 停電・エレベーター停止・Moonstone・移動速度ダウンの管理（フロアに1つ）
+// =====================================================================
+public class RingoDirector : MonoBehaviour
+{
+    public static RingoDirector Instance;
+    public static bool BlackoutActive { get { return Instance != null && Instance.blackout; } }
+    public bool Blackout { get { return blackout; } }
+    public int StoneTotal { get { return total; } }
+
+    const float SLOW_PER_STONE = 0.10f;
+
+    EnvironmentController ec;
+    bool blackout;
+    int total;
+    readonly HashSet<RoomController> darkened = new HashSet<RoomController>();
+    readonly Dictionary<Elevator, int> locked = new Dictionary<Elevator, int>();
+    readonly List<Pickup> stones = new List<Pickup>();
+    readonly List<MapIcon> icons = new List<MapIcon>();
+    MovementModifier burden;
+    PlayerManager player;
+    bool restoring;
+    static Sprite mapSprite;
+
+    public static RingoDirector Get(EnvironmentController ec)
+    {
+        if (Instance == null)
+        {
+            GameObject go = new GameObject("RingoDirector");
+            Instance = go.AddComponent<RingoDirector>();
+            Instance.ec = ec;
+            // 前のフロアから持ち越した Moonstone は消す
+            PlayerManager p0 = Singleton<CoreGameManager>.Instance != null ? Singleton<CoreGameManager>.Instance.GetPlayer(0) : null;
+            ITM_Moonstone.RemoveAll(p0);
+        }
+        return Instance;
+    }
+
+    // ---- 停電開始 ----
+    public void Begin(Ringo owner)
+    {
+        if (blackout || ec == null) return;
+        blackout = true;
+        darkened.Clear();
+        foreach (RoomController rc in ec.rooms)
+        {
+            if (rc == null || !rc.Powered) continue;
+            darkened.Add(rc);
+            rc.SetPower(false);
+        }
+        total = StoneCountForFloor();
+        SpawnStones(total);
+        MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
+    }
+
+    // ---- 復旧 ----
+    public void Restore()
+    {
+        if (!blackout) return;
+        blackout = false;
+        restoring = true;
+        // メンテナンス（ブレーカー）の停電中なら、そちらの復旧に任せる
+        if (!AnyFuseBlown())
+            foreach (RoomController rc in darkened) if (rc != null) rc.SetPower(true);
+        darkened.Clear();
+        restoring = false;
+
+        foreach (var kv in locked)
+        {
+            Elevator el = kv.Key;
+            if (el == null) continue;
+            if (el.GetComponent<ElevatorFireGuard>() != null) continue; // 炎上中は炎の復旧に任せる
+            if (ElevatorBurner.GetState(el) == (int)ElevatorState.OutOfOrder && kv.Value != (int)ElevatorState.OutOfOrder)
+                ElevatorBurner.SetState(el, kv.Value);
+        }
+        locked.Clear();
+
+        foreach (Pickup p in stones) if (p != null) Destroy(p.gameObject);
+        stones.Clear();
+        foreach (MapIcon i in icons) if (i != null) Destroy(i.gameObject);
+        icons.Clear();
+        total = 0;
+        MyPlugin.Log.LogInfo("[Ringo] Power restored.");
+    }
+
+    static bool AnyFuseBlown()
+    {
+        try
+        {
+            FieldInfo fi = AccessTools.Field(typeof(BreakerController), "fuseBlown");
+            foreach (BreakerController b in Object.FindObjectsOfType<BreakerController>())
+                if (b != null && fi != null && (bool)fi.GetValue(b)) return true;
+        }
+        catch { }
+        return false;
+    }
+
+    static int StoneCountForFloor()
+    {
+        int level = 0;
+        try
+        {
+            object so = AccessTools.Field(typeof(CoreGameManager), "sceneObject").GetValue(Singleton<CoreGameManager>.Instance);
+            SceneObject sc = so as SceneObject;
+            if (sc != null) level = sc.levelNo;
+        }
+        catch { }
+        return level <= 0 ? 1 : (level == 1 ? 2 : 3);
+    }
+
+    // ---- Moonstone をフロアに生成（マップに矢印アイコン） ----
+    void SpawnStones(int count)
+    {
+        Pickup template = ITM_PartyHat.GetPickupTemplate();
+        if (template == null || ITM_Moonstone.Obj == null) { MyPlugin.Log.LogWarning("[Ringo] Cannot spawn Moonstones."); return; }
+
+        var rooms = ec.rooms.Where(r => r != null &&
+            (r.category == RoomCategory.Hall || r.category == RoomCategory.Class ||
+             r.category == RoomCategory.Faculty || r.category == RoomCategory.Office)).ToList();
+        if (rooms.Count == 0) return;
+
+        var used = new HashSet<RoomController>();
+        for (int i = 0; i < count; i++)
+        {
+            RoomController rc = null;
+            for (int t = 0; t < 10; t++)
+            {
+                rc = rooms[Random.Range(0, rooms.Count)];
+                if (!used.Contains(rc) || used.Count >= rooms.Count) break;
+            }
+            used.Add(rc);
+            var cells = rc.AllEntitySafeCellsNoGarbage().ToList();
+            if (cells.Count == 0) { i--; if (used.Count > rooms.Count * 3) break; continue; }
+            Vector3 p = cells[Random.Range(0, cells.Count)].FloorWorldPosition;
+            p.y = 5f;
+
+            Pickup pk = Instantiate(template, p, Quaternion.identity);
+            pk.item = ITM_Moonstone.Obj;
+            pk.free = true;
+            pk.gameObject.SetActive(true);
+            if (pk.itemSprite != null) pk.itemSprite.sprite = ITM_Moonstone.Obj.itemSpriteLarge;
+            pk.gameObject.name = "Item_Moonstone";
+            stones.Add(pk);
+            AddMapIcon(pk);
+        }
+    }
+
+    void AddMapIcon(Pickup pk)
+    {
+        try
+        {
+            if (ec == null || ec.map == null) return;
+            FieldInfo fiPre = AccessTools.Field(typeof(Map), "arrowPre");
+            MapIcon pre = fiPre != null ? fiPre.GetValue(ec.map) as MapIcon : null;
+            if (pre == null) return;
+
+            MethodInfo mi = AccessTools.Method(typeof(Map), "AddIcon");
+            MapIcon icon = mi.Invoke(ec.map, new object[] { pre, pk.transform, Color.white }) as MapIcon;
+            if (icon == null) return;
+
+            if (mapSprite == null)
+            {
+                Texture2D tex = SpriteHelper.LoadTexture("MoonStoneArrow.png");
+                if (tex != null)
+                {
+                    tex.filterMode = FilterMode.Point;
+                    float ppu = (pre.spriteRenderer != null && pre.spriteRenderer.sprite != null) ? pre.spriteRenderer.sprite.pixelsPerUnit : 16f;
+                    mapSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu);
+                }
+            }
+            if (mapSprite != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
+            icons.Add(icon);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map icon failed: " + ex.Message); }
+    }
+
+    // ---- 毎フレーム ----
+    void Update()
+    {
+        if (player == null && Singleton<CoreGameManager>.Instance != null)
+            player = Singleton<CoreGameManager>.Instance.GetPlayer(0);
+        UpdateBurden();
+
+        // 取られた（非アクティブになった）Moonstone のアイコンは隠す
+        for (int i = 0; i < stones.Count && i < icons.Count; i++)
+            if (icons[i] != null) icons[i].gameObject.SetActive(stones[i] != null && stones[i].gameObject.activeInHierarchy);
+
+        if (blackout) UpdateElevators();
+    }
+
+    // 持っている Moonstone 1個につき移動速度 -10%
+    void UpdateBurden()
+    {
+        if (player == null || player.Am == null) return;
+        int n = ITM_Moonstone.CountHeld(player);
+        if (n <= 0)
+        {
+            if (burden != null) { player.Am.moveMods.Remove(burden); burden = null; }
+            return;
+        }
+        float mult = Mathf.Max(0.1f, 1f - SLOW_PER_STONE * n);
+        if (burden == null)
+        {
+            burden = new MovementModifier(Vector3.zero, mult);
+            player.Am.moveMods.Add(burden);
+        }
+        else burden.movementMultiplier = mult;
+    }
+
+    // エレベーターを動かせない状態に固定（中にプレイヤーがいる間と、レベル終了中は触らない）
+    void UpdateElevators()
+    {
+        foreach (Elevator el in Object.FindObjectsOfType<Elevator>())
+        {
+            if (el == null) continue;
+            int cur = ElevatorBurner.GetState(el);
+            if (cur == (int)ElevatorState.FinishingLevel) continue;
+            if (el.ColliderGroup != null && el.ColliderGroup.HasPlayer) continue;
+            if (cur == (int)ElevatorState.OutOfOrder)
+            {
+                if (!locked.ContainsKey(el)) locked[el] = (int)ElevatorState.OutOfOrder;
+                continue;
+            }
+            locked[el] = cur;
+            ElevatorBurner.SetState(el, (int)ElevatorState.OutOfOrder);
+        }
+    }
+
+    void OnDestroy()
+    {
+        try { if (burden != null && player != null && player.Am != null) player.Am.moveMods.Remove(burden); } catch { }
+        if (Instance == this) Instance = null;
+    }
+
+    // ---- RoomController.SetPower(true) の横取り（停電中にメンテナンス等が電気を戻そうとしたら止める） ----
+    public static bool SetPowerPrefix(RoomController __instance, bool __0)
+    {
+        RingoDirector d = Instance;
+        if (d == null || !d.blackout || d.restoring) return true;
+        if (!__0) return true;
+        d.darkened.Add(__instance); // 復旧時にまとめて戻す
+        return false;
+    }
+
+    public static void Install(Harmony harmony)
+    {
+        MethodInfo target = AccessTools.Method(typeof(RoomController), "SetPower");
+        if (target == null) { MyPlugin.Log.LogWarning("[Ringo] RoomController.SetPower not found."); return; }
+        harmony.Patch(target, prefix: new HarmonyMethod(typeof(RingoDirector), nameof(SetPowerPrefix)));
+    }
+}

@@ -20,6 +20,7 @@ public class ITM_Present : Item
         "Present",      // 自分自身
         "None",         // 空スロット
         "Itm_Nothing",  // Nothing アイテム（何も出ない）
+        "Moonstone",    // Moonstone（Ringo専用の鍵アイテム。Present からは出さない）
         "Waterbottle_0", // Waterbottle（特例で排出対象外。メタの itemObjects[0] = 残量0.0 の nameKey）
     };
 

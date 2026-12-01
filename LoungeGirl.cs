@@ -275,7 +275,7 @@ public class LoungeGirl : MonoBehaviour, IItemAcceptor, IClickable<int>
     }
 
     // プレイヤーのクリックレイキャストが拾うレイヤー(PlayerClick.ClickLayers)から選ぶ
-    static int PickClickLayer()
+    internal static int PickClickLayer()
     {
         try
         {

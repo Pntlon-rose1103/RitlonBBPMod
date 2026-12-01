@@ -41,6 +41,8 @@ public class MyPlugin : BaseUnityPlugin
             Kagutsuchi.Register();
             ITM_ACola.Register();
             ITM_Waterbottle.Register();
+            ITM_Moonstone.Register();
+            Ringo.Register();
 
             // 全Register()完了後に、Level Studio Loader があれば alias を登録
             StudioLink.OnModContentRegistered();
@@ -66,6 +68,7 @@ public class MyPlugin : BaseUnityPlugin
         ExtremeMode.Install(harmony);
         LoungeGirl.Install(harmony);
         ITM_Waterbottle.Install(harmony);
+        RingoDirector.Install(harmony);
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
         // 属性ベース([HarmonyPatch])のPatchAll()自動検出では、このメソッドに対して
@@ -182,6 +185,9 @@ public class MyPlugin : BaseUnityPlugin
                     // Minto
                     if (allowHighTierNpcs)
                         AddForcedNpcToObj(lvlObj, "Minto");
+
+                    // Ringo: 全フロア
+                    AddForcedNpcToObj(lvlObj, "Ringo");
 
                     // Kagutsuchi: F3以降
                     if (allowHighTierNpcs)
