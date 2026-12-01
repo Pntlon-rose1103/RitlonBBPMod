@@ -43,6 +43,8 @@ public class Kagutsuchi : NPC
 
     // ---- 全インスタンス共通 ---- //
     static float suppressEnd = 0f;
+    // 複数体いる場合: プレイヤーが触れ終えたカグツチ（全員に触れたら消火する）
+    static readonly HashSet<Kagutsuchi> touchedSet = new HashSet<Kagutsuchi>();
     public static bool FireSuppressed { get { return Time.time < suppressEnd; } }
 
     // マスごとの炎（炎が消えるまで同じマスには出さない）
@@ -61,6 +63,7 @@ public class Kagutsuchi : NPC
     {
         base.Initialize();
         suppressEnd = 0f;
+        touchedSet.Clear();
         fires.Clear();
         burnt.Clear();
         ElevatorBurner.Reset();
@@ -387,6 +390,24 @@ public class Kagutsuchi : NPC
         if (SpriteHelper.HasNametag(pm)) return;
         if (FireSuppressed) return; // 消火中の再接触は無視（延長しない）
         if (Time.time < noTouchUntil) return; // 出現直後は重なっていても無視
+
+        // 複数体いる場合は、全員に触れるまで消火しない（触れた順は問わない）
+        if (touchedSet.Contains(this)) return; // すでに触れ済み
+        touchedSet.Add(this);
+        touchedSet.RemoveWhere(k => k == null);
+        int total = 0, done = 0;
+        foreach (Kagutsuchi k in Object.FindObjectsOfType<Kagutsuchi>())
+        {
+            if (k == null) continue;
+            total++;
+            if (touchedSet.Contains(k)) done++;
+        }
+        if (done < total)
+        {
+            MyPlugin.Log.LogInfo($"[Kagutsuchi] Touched ({done}/{total}). Touch all of them to put out the fires.");
+            return;
+        }
+        touchedSet.Clear(); // 全員に触れた → 消火して、次回に備えてリセット
 
         suppressEnd = Time.time + SUPPRESS_SECONDS;
 
