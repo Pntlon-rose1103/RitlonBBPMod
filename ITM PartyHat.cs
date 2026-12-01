@@ -131,6 +131,7 @@ public class ITM_PartyHat : Item
             MyPlugin.Log.LogWarning($"[PartyHat] Failed to play event announcement: {ex.Message}");
         }
 
+        PlayUseSound();
         partyEvent.Begin();
 
         MyPlugin.Log.LogInfo("[PartyHat] Party event started!");
@@ -157,8 +158,30 @@ public class ITM_PartyHat : Item
         }
 
         if (!SpawnPartyItemAt(pos)) return false;
+        PlayUseSound();
         Object.Destroy(gameObject);
         return true;
+    }
+
+    /// <summary>使用時の効果音（Mrkt と同じ ITM_Teleporter の audTeleport）を再生する。</summary>
+    private static void PlayUseSound()
+    {
+        try
+        {
+            foreach (ItemObject io in Resources.FindObjectsOfTypeAll<ItemObject>())
+            {
+                if (io.itemType != Items.Teleporter || io.item == null) continue;
+                ITM_Teleporter orig = io.item as ITM_Teleporter;
+                if (orig == null) continue;
+                SoundObject aud = (SoundObject)typeof(ITM_Teleporter)
+                    .GetField("audTeleport", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .GetValue(orig);
+                if (aud != null)
+                    Singleton<CoreGameManager>.Instance.audMan.PlaySingle(aud);
+                return;
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[PartyHat] Use sound failed: " + ex.Message); }
     }
 
     /// <summary>ランダムなオフィスの中央（高さ5）を返す。オフィスが無ければ false。</summary>
