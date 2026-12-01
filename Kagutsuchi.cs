@@ -399,8 +399,7 @@ public class Kagutsuchi : NPC
         foreach (Kagutsuchi k in Object.FindObjectsOfType<Kagutsuchi>())
         {
             if (k == null) continue;
-            // 潰れているカグツチは、すでに触れ済みの場合だけ数える（未接触の潰れ個体は必須対象にしない）
-            if (k.IsSquished && !touchedSet.Contains(k)) continue;
+            // 潰れているカグツチも必須対象。触れていない潰れ個体がいる間は消火されない（触れれば触れ済みになる）
             total++;
             if (touchedSet.Contains(k)) done++;
         }
