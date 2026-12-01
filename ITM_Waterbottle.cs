@@ -31,6 +31,13 @@ public class ITM_Waterbottle : Item
     const int FILL_STEP = 1;             // 水飲み場1クリックで 0.1 チャージ
     const float STAMINA_RATIO = 0.3f;    // スタミナ最大値の30%
     const float CELL = 10f;
+    // 炎は触れると弾き飛ばされて狙いにくいので、狙いに猶予を持たせる
+    const float AIM_PADDING = 2.5f;      // 炎のスプライト範囲を各方向にこれだけ広げて判定
+    const float REACH_MULT = 1.5f;       // 届く距離を 1.5 倍に
+    const float GRACE_SECONDS = 0.6f;    // 直前まで狙えていた炎を、この秒数のあいだは覚えておく
+    static FireWall lastAimed;
+    static float lastAimedTime = -999f;
+    static float nextAimCheck;
     const int SPAWN_CELLS = 3;            // 緑ロッカーの前方マス数
 
     // 残量 0.0..2.0（0.1刻み = 21段階）に対応する ItemObject
@@ -77,7 +84,6 @@ public class ITM_Waterbottle : Item
         try
         {
             if (Time.timeScale == 0f) return;
-            if (!Singleton<InputManager>.Instance.GetDigitalInput("Interact", true)) return;
             PlayerManager pm = fiClickPm != null ? fiClickPm.GetValue(__instance) as PlayerManager : null;
             if (pm == null || pm.itm == null || pm.itm.items == null) return;
 
@@ -87,7 +93,20 @@ public class ITM_Waterbottle : Item
             int charges = GetCharges(itm.items[slot]);
             if (charges < 0) return; // Waterbottle を持っていない
 
+            // 狙っている炎を 0.1 秒ごとに覚えておく（弾かれて外れた直後でも、少しの間は狙えていたことにする）
+            if (Time.unscaledTime >= nextAimCheck)
+            {
+                nextAimCheck = Time.unscaledTime + 0.1f;
+                FireWall aimed = FindClickedFire(pm);
+                if (aimed != null) { lastAimed = aimed; lastAimedTime = Time.unscaledTime; }
+            }
+
+            if (!Singleton<InputManager>.Instance.GetDigitalInput("Interact", true)) return;
+
             FireWall target = FindClickedFire(pm);
+            if (target == null && lastAimed != null && !lastAimed.Extinguished
+                && Time.unscaledTime - lastAimedTime <= GRACE_SECONDS)
+                target = lastAimed;
             if (target == null) return;
 
             ElevatorFireGuard guard = FindElevatorGuard(target);
@@ -109,6 +128,7 @@ public class ITM_Waterbottle : Item
                 MyPlugin.Log.LogInfo("[Waterbottle] Extinguished a fire.");
             }
 
+            lastAimed = null;
             PlaySip();
             itm.SetItem(Variants[charges - cost], slot);
         }
@@ -123,7 +143,7 @@ public class ITM_Waterbottle : Item
         {
             Transform cam = Singleton<CoreGameManager>.Instance.GetCamera(pm.playerNumber).transform;
             Ray ray = new Ray(cam.position, cam.forward);
-            float reach = pm.pc != null ? pm.pc.Reach : 10f;
+            float reach = (pm.pc != null ? pm.pc.Reach : 10f) * REACH_MULT;
 
             FireWall best = null; float bestDist = float.MaxValue;
             foreach (FireWall fw in Object.FindObjectsOfType<FireWall>())
@@ -132,6 +152,7 @@ public class ITM_Waterbottle : Item
                 SpriteRenderer sr = fw.GetComponentInChildren<SpriteRenderer>();
                 if (sr == null || !sr.enabled) continue;
                 Bounds b = sr.bounds;
+                b.Expand(AIM_PADDING * 2f); // 各方向に AIM_PADDING ずつ広げる
                 float d;
                 if (!b.IntersectRay(ray, out d)) continue;
                 if (d > reach) continue;
