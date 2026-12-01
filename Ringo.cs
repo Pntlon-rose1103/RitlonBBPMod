@@ -471,6 +471,8 @@ public class RingoDirector : MonoBehaviour
         blackout = true;
         Delivered = 0;
         darkened.Clear();
+        // タイムオーバー時と同じ照明のチカチカ（The Test と同じ EnvironmentController.FlickerLights）。消灯前の明るいセルを対象にする
+        try { ec.FlickerLights(true); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] FlickerLights failed: " + ex.Message); }
         foreach (RoomController rc in ec.rooms)
         {
             if (rc == null || !rc.Powered) continue;
@@ -491,6 +493,7 @@ public class RingoDirector : MonoBehaviour
         blackout = false;
         CacheClips();
         PlaySfx(clipPowerOn); // メンテナンスの復旧と同じ「電源が戻る音」
+        try { ec.FlickerLights(false); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] FlickerLights stop failed: " + ex.Message); }
         restoring = true;
         // メンテナンス（ブレーカー）の停電中なら、そちらの復旧に任せる
         if (!AnyFuseBlown())
