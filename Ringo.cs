@@ -410,6 +410,7 @@ public class RingoDirector : MonoBehaviour
     readonly Dictionary<Elevator, int> locked = new Dictionary<Elevator, int>();
     readonly List<Pickup> stones = new List<Pickup>();
     readonly List<MapIcon> icons = new List<MapIcon>();
+    MapIcon ringoIcon; Ringo ringoObj;
     MovementModifier burden;
     PlayerManager player;
     bool restoring;
@@ -483,6 +484,7 @@ public class RingoDirector : MonoBehaviour
         PlaySfx(clipPowerOff); // メンテナンスの停電と同じ「電源が落ちる音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total);
+        if (owner != null) { ringoIcon = AddMapIcon(owner.transform); ringoObj = owner; } // 停電後は Ringo の位置もムーンストーンと同じアイコンで表示
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
     }
 
@@ -515,11 +517,13 @@ public class RingoDirector : MonoBehaviour
         {
             FieldInfo fiIcons = AccessTools.Field(typeof(Map), "icons");
             List<MapIcon> mapIcons = (ec != null && ec.map != null && fiIcons != null) ? fiIcons.GetValue(ec.map) as List<MapIcon> : null;
+            if (ringoIcon != null) icons.Add(ringoIcon);
             foreach (MapIcon i in icons)
             {
                 if (mapIcons != null) mapIcons.Remove(i);
                 if (i != null) Destroy(i.gameObject);
             }
+            ringoIcon = null; ringoObj = null;
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Icon cleanup failed: " + ex.Message); }
         icons.Clear();
@@ -593,22 +597,23 @@ public class RingoDirector : MonoBehaviour
             if (pk.itemSprite != null) pk.itemSprite.sprite = ITM_Moonstone.Obj.itemSpriteLarge;
             pk.gameObject.name = "Item_Moonstone";
             stones.Add(pk);
-            AddMapIcon(pk);
+            MapIcon mi = AddMapIcon(pk.transform);
+            if (mi != null) icons.Add(mi);
         }
     }
 
-    void AddMapIcon(Pickup pk)
+    MapIcon AddMapIcon(Transform target)
     {
         try
         {
-            if (ec == null || ec.map == null) return;
+            if (ec == null || ec.map == null) return null;
             FieldInfo fiPre = AccessTools.Field(typeof(Map), "arrowPre");
             MapIcon pre = fiPre != null ? fiPre.GetValue(ec.map) as MapIcon : null;
-            if (pre == null) return;
+            if (pre == null) return null;
 
             MethodInfo mi = AccessTools.Method(typeof(Map), "AddIcon");
-            MapIcon icon = mi.Invoke(ec.map, new object[] { pre, pk.transform, Color.white }) as MapIcon;
-            if (icon == null) return;
+            MapIcon icon = mi.Invoke(ec.map, new object[] { pre, target, Color.white }) as MapIcon;
+            if (icon == null) return null;
 
             if (mapSprite == null)
             {
@@ -622,9 +627,9 @@ public class RingoDirector : MonoBehaviour
             }
             if (mapSprite != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
             RaiseAboveMap(icon);
-            icons.Add(icon);
+            return icon;
         }
-        catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map icon failed: " + ex.Message); }
+        catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map icon failed: " + ex.Message); return null; }
     }
 
     // 未探索エリア（タイルが描かれず背景が見える場所）でもアイコンが隠れないよう、
@@ -663,6 +668,8 @@ public class RingoDirector : MonoBehaviour
         // 取られた（非アクティブになった）Moonstone のアイコンは隠す
         for (int i = 0; i < stones.Count && i < icons.Count; i++)
             if (icons[i] != null) icons[i].gameObject.SetActive(stones[i] != null && stones[i].gameObject.activeInHierarchy && IsMoonstonePickup(stones[i]));
+
+        if (ringoIcon != null) ringoIcon.gameObject.SetActive(ringoObj != null);
 
         if (blackout) UpdateElevators();
     }
