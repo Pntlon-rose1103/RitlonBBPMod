@@ -606,7 +606,7 @@ public class RingoDirector : MonoBehaviour
         {
             foreach (RoomController rc in darkened)
             {
-                if (rc == null || !rc.hasActivity || !rc.HasIncompleteActivity) continue; // マシンが未起動の部屋だけ
+                if (rc == null || !rc.HasIncompleteActivity) continue; // マシンが未起動の部屋だけ
                 grayedRooms[rc] = rc.color;
                 rc.color = Color.gray;
                 RepaintRoom(rc);
