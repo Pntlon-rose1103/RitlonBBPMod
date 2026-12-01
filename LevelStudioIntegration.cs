@@ -99,8 +99,8 @@ public static class StudioLink
             if (po == null || po.baseTexture == null) continue;
             if (string.IsNullOrEmpty(po.name) || po.name != alias) po.name = alias; // Studio 側で名前を ID に使うため一意にする
             string title = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
-            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Title_" + alias] = title;
-            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Desc_" + alias] = title + " poster";
+            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Title_" + alias] = title + "'s Office Poster";   // 本家: "Gotta Sweep's Office Poster"
+            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Desc_" + alias] = title + "'s poster in the office."; // 本家: "Gotta Sweep's poster in the office."
             list.Add(new KeyValuePair<string, PosterObject>(alias, po));
         }
         return list;
