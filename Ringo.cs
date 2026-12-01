@@ -584,50 +584,51 @@ public class RingoDirector : MonoBehaviour
         return p != null && p.item != null && p.item.itemType == ITM_Moonstone.MoonstoneType;
     }
 
-    // ---- マシンの部屋の地図色: ブレーカーダウン（レバーOFF）と同じく、緑 → 灰色 ----
-    // PowerLeverController.ButtonPressed が OFF にする時と同じ処理（mapMaterial/color を powerOff 側にして Map.UpdateTile）
-    readonly List<PowerLeverController> grayed = new List<PowerLeverController>();
-    static readonly FieldInfo fiOffMat = AccessTools.Field(typeof(PowerLeverController), "powerOffMapMaterial");
-    static readonly FieldInfo fiOnMat = AccessTools.Field(typeof(PowerLeverController), "powerOnMapMaterial");
-    static readonly FieldInfo fiOffCol = AccessTools.Field(typeof(PowerLeverController), "powerOffMapColor");
-    static readonly FieldInfo fiOnCol = AccessTools.Field(typeof(PowerLeverController), "powerOnMapColor");
-    static readonly MethodInfo miUpdateMap = AccessTools.Method(typeof(PowerLeverController), "UpdateMap");
+    // ---- マシンが未起動の部屋の地図色: ブレーカーダウン（PowerLeverController の OFF）と同じく、緑 → 灰色 ----
+    // このフロアにブレーカー/レバーが無くても効くよう、レバーには頼らず部屋の地図色を直接変える
+    // （PowerLeverController.ButtonPressed と同じく room.color を Color.gray にして Map.UpdateTile で再描画）
+    readonly Dictionary<RoomController, Color> grayedRooms = new Dictionary<RoomController, Color>();
+    static readonly MethodInfo miUpdateTile = AccessTools.Method(typeof(Map), "UpdateTile");
 
-    void SetLeverMap(PowerLeverController pl, bool on)
+    void RepaintRoom(RoomController room)
     {
-        RoomController room = pl.PoweredRoom;
-        if (room == null) return;
-        object mat = (on ? fiOnMat : fiOffMat)?.GetValue(pl);
-        object col = (on ? fiOnCol : fiOffCol)?.GetValue(pl);
-        room.mapMaterial = mat as Material;
-        if (col is Color) room.color = (Color)col;
-        miUpdateMap?.Invoke(pl, null);
+        if (ec == null || ec.map == null || miUpdateTile == null || room.cells == null) return;
+        int pc = miUpdateTile.GetParameters().Length;
+        if (pc != 4) return;
+        foreach (Cell c in room.cells)
+            if (c != null) miUpdateTile.Invoke(ec.map, new object[] { c.position.x, c.position.z, c.ConstBin, room });
     }
 
     void GrayOutMachineRooms()
     {
-        grayed.Clear();
+        grayedRooms.Clear();
         try
         {
-            foreach (PowerLeverController pl in Object.FindObjectsOfType<PowerLeverController>())
+            foreach (RoomController rc in darkened)
             {
-                if (pl == null || !pl.IsOn || pl.PoweredRoom == null || !darkened.Contains(pl.PoweredRoom)) continue;
-                SetLeverMap(pl, false);
-                grayed.Add(pl);
+                if (rc == null || !rc.hasActivity || !rc.HasIncompleteActivity) continue; // マシンが未起動の部屋だけ
+                grayedRooms[rc] = rc.color;
+                rc.color = Color.gray;
+                RepaintRoom(rc);
             }
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Gray-out failed: " + ex.Message); }
+        MyPlugin.Log.LogInfo($"[Ringo] Grayed out {grayedRooms.Count} machine room(s) on the map.");
     }
 
     void RestoreMachineRooms()
     {
         try
         {
-            foreach (PowerLeverController pl in grayed)
-                if (pl != null && pl.IsOn) SetLeverMap(pl, true); // レバーを切られたままなら灰色のまま
+            foreach (var kv in grayedRooms)
+            {
+                if (kv.Key == null) continue;
+                kv.Key.color = kv.Value;
+                RepaintRoom(kv.Key);
+            }
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Gray restore failed: " + ex.Message); }
-        grayed.Clear();
+        grayedRooms.Clear();
     }
 
     static bool AnyFuseBlown()
