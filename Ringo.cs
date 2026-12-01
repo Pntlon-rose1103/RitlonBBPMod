@@ -395,7 +395,10 @@ public class RingoDirector : MonoBehaviour
         }
         locked.Clear();
 
-        foreach (Pickup p in stones) if (p != null) Destroy(p.gameObject);
+        // 持ち替え（スロットいっぱいで拾う）をすると、この Pickup は入れ替わった別アイテムの入れ物になる。
+        // それを消すとアイテムが消えるので、まだ Moonstone が入っているものだけ消す
+        foreach (Pickup p in stones)
+            if (p != null && IsMoonstonePickup(p)) Destroy(p.gameObject);
         stones.Clear();
         // マップの icons リストから外してから消す（残すと Map.Update が破棄済みアイコンで NullReference になる）
         try
@@ -412,6 +415,11 @@ public class RingoDirector : MonoBehaviour
         icons.Clear();
         total = 0;
         MyPlugin.Log.LogInfo("[Ringo] Power restored.");
+    }
+
+    static bool IsMoonstonePickup(Pickup p)
+    {
+        return p != null && p.item != null && p.item.itemType == ITM_Moonstone.MoonstoneType;
     }
 
     static bool AnyFuseBlown()
@@ -517,7 +525,7 @@ public class RingoDirector : MonoBehaviour
 
         // 取られた（非アクティブになった）Moonstone のアイコンは隠す
         for (int i = 0; i < stones.Count && i < icons.Count; i++)
-            if (icons[i] != null) icons[i].gameObject.SetActive(stones[i] != null && stones[i].gameObject.activeInHierarchy);
+            if (icons[i] != null) icons[i].gameObject.SetActive(stones[i] != null && stones[i].gameObject.activeInHierarchy && IsMoonstonePickup(stones[i]));
 
         if (blackout) UpdateElevators();
     }
