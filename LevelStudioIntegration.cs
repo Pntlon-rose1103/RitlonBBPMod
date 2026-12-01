@@ -79,6 +79,33 @@ public static class StudioLink
         catch (Exception ex) { MyPlugin.Log.LogError($"[LevelStudio] Loader alias registration failed: {ex.GetType().Name}: {ex.Message}"); }
     }
 
+    // Mod キャラのポスター（図鑑・Studio の壁ポスター）の alias とオブジェクト。
+    // Ringo1〜5 は同じ絵なので "ringo_poster" 1つにまとめる
+    public static string PosterAlias(string npcEnumName)
+    {
+        return npcEnumName.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').ToLower() + "_poster";
+    }
+
+    public static List<KeyValuePair<string, PosterObject>> GetModPosters()
+    {
+        var list = new List<KeyValuePair<string, PosterObject>>();
+        var seen = new HashSet<string>();
+        foreach (string name in ModNpcs)
+        {
+            string alias = PosterAlias(name);
+            if (!seen.Add(alias)) continue;
+            NPC prefab = FindNpcPrefab(name);
+            PosterObject po = prefab != null ? prefab.Poster : null;
+            if (po == null || po.baseTexture == null) continue;
+            if (string.IsNullOrEmpty(po.name) || po.name != alias) po.name = alias; // Studio 側で名前を ID に使うため一意にする
+            string title = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Title_" + alias] = title;
+            LocalizationManager_GetLocalizedText_Patch.ModText["Ed_Poster_Desc_" + alias] = title + " poster";
+            list.Add(new KeyValuePair<string, PosterObject>(alias, po));
+        }
+        return list;
+    }
+
     // 小文字 alias
     public static string NpcKey(string enumName) { return enumName.ToLower(); }
 
@@ -148,6 +175,23 @@ static class LoaderBridge
             }
         }
 
+        // ---- ポスター（Mod キャラのポスター）----
+        var posterAliases = GetDict<Dictionary<string, PosterObject>>(plugin, "posterAliases");
+        if (posterAliases == null) MyPlugin.Log.LogWarning("[LevelStudio Loader] posterAliases not found.");
+        else
+        {
+            foreach (var kv in StudioLink.GetModPosters())
+            {
+                try
+                {
+                    if (posterAliases.ContainsKey(kv.Key)) continue;
+                    posterAliases[kv.Key] = kv.Value;
+                    MyPlugin.Log.LogInfo($"[LevelStudio Loader] posterAliases[{kv.Key}] registered.");
+                }
+                catch (Exception ex) { MyPlugin.Log.LogError($"[LevelStudio Loader] poster {kv.Key}: {ex.Message}"); }
+            }
+        }
+
         // ---- アイテム ----
         var itemObjects = GetDict<Dictionary<string, ItemObject>>(plugin, "itemObjects");
         if (itemObjects == null) MyPlugin.Log.LogWarning("[LevelStudio Loader] itemObjects not found.");
@@ -177,7 +221,7 @@ static class LoaderBridge
 static class EditorBridge
 {
     static Assembly editorAsm;
-    static Type tModes, tInterface, tEditorTool, tNpcTool, tItemTool;
+    static Type tModes, tInterface, tEditorTool, tNpcTool, tItemTool, tPosterTool;
     static MethodInfo miAddToolToCategory;
 
     static Type FindType(string simpleName, params string[] fullNames)
@@ -201,6 +245,7 @@ static class EditorBridge
         tEditorTool = FindType("EditorTool", "PlusLevelStudio.Editor.EditorTool");
         tNpcTool = FindType("NPCTool", "PlusLevelStudio.Editor.Tools.NPCTool");
         tItemTool = FindType("ItemTool", "PlusLevelStudio.Editor.Tools.ItemTool");
+        tPosterTool = FindType("PosterTool", "PlusLevelStudio.Editor.Tools.PosterTool");
 
         try { EditorVolume.Install(harmony, FindType("EditorController", "PlusLevelStudio.Editor.EditorController")); }
         catch (Exception e) { MyPlugin.Log.LogWarning("[EditorVolume] install failed: " + e.Message); }
@@ -210,6 +255,7 @@ static class EditorBridge
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         MethodInfo addNpcs = tModes.GetMethod("AddVanillaNPCs", all);
         MethodInfo addItems = tModes.GetMethod("AddVanillaItems", all);
+        MethodInfo addPosters = tModes.GetMethod("AddVanillaPosters", all);
         miAddToolToCategory = tModes.GetMethods(all).FirstOrDefault(m => m.Name == "AddToolToCategory" && m.GetParameters().Length == 4);
 
         if (miAddToolToCategory == null) { MyPlugin.Log.LogWarning("[LevelStudio Editor] AddToolToCategory not found. Editor integration skipped."); return; }
@@ -220,6 +266,13 @@ static class EditorBridge
             MyPlugin.Log.LogInfo("[LevelStudio Editor] Patched AddVanillaNPCs.");
         }
         else MyPlugin.Log.LogWarning("[LevelStudio Editor] AddVanillaNPCs not found.");
+
+        if (addPosters != null && tPosterTool != null)
+        {
+            harmony.Patch(addPosters, postfix: new HarmonyMethod(typeof(EditorBridge), nameof(PosterPostfix)));
+            MyPlugin.Log.LogInfo("[LevelStudio Editor] Patched AddVanillaPosters.");
+        }
+        else MyPlugin.Log.LogWarning("[LevelStudio Editor] AddVanillaPosters / PosterTool not found.");
 
         if (addItems != null)
         {
@@ -303,6 +356,38 @@ static class EditorBridge
         catch (Exception ex)
         {
             MyPlugin.Log.LogError($"[LevelStudio Editor] NPC palette failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    // ---- ポスター パレット（Mod キャラのポスター）----
+    // 標準の AddVanillaPosters は実行時に作ったポスター（InstanceID < 0）を除外するので、自前でツールを追加する
+    static void PosterPostfix(object modeToModify)
+    {
+        try
+        {
+            var fVc = modeToModify?.GetType().GetField("vanillaComplaint",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (fVc != null && (bool)fVc.GetValue(modeToModify)) return;
+
+            StudioLink.OnModContentRegistered(); // posterAliases への登録を済ませる
+
+            foreach (var kv in StudioLink.GetModPosters())
+            {
+                try
+                {
+                    object tool = Activator.CreateInstance(tPosterTool, new object[] { kv.Key });
+                    AddTool(modeToModify, "posters", tool);
+                    MyPlugin.Log.LogInfo($"[LevelStudio Editor] Poster tool added: {kv.Key}");
+                }
+                catch (Exception ex)
+                {
+                    MyPlugin.Log.LogError($"[LevelStudio Editor] Poster {kv.Key}: {ex.GetType().Name}: {(ex.InnerException ?? ex).Message}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MyPlugin.Log.LogError($"[LevelStudio Editor] Poster palette failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

@@ -5,6 +5,7 @@
 ### 追加
 - **Ringo**（新キャラ）: 見られていない間だけ近づいてくる。接触すると停電（全部屋の電気・ノート系マシーン・エレベーターが停止。メンテナンスの停電とは別管理で、メンテナンスの復旧では直らない）。接触後は10秒離れ（見られていても動く）、最寄りの普通のドアに入って2秒動いたあと静止する。静止したRingoにMoonstoneを持ってクリックして渡す（持っている分だけ・分けて渡してもOK）と、規定数がそろった時点で復旧し、Ringoは消滅する。
 - **Level Studio**: RingoをMoonstone 1〜5個の5枠（Ringo1〜Ringo5）で登録。Studioで置いたRingoは、フロアに関係なく枠の数だけMoonstoneが生成される。
+- **Level Studio**: ModキャラのポスターをStudioのポスター一覧に追加（MrWhistle・Kemoneko・Anubis・MrKtPlayer・Biten・Minto・Mogigi・Kagutsuchi・Ringo。Ringoは5枠で共通の1枚）。
 - **Moonstone**（新アイテム）: Ringoの接触時に、ミステリールームを除く校内の全部屋・廊下のどこかへランダムに生成（F1=1個 / F2=2個 / F3以降=3個）。位置がマップに矢印で表示される。持っている間、1個につき移動速度が10%ダウン。使用不可。Presentからは出ず、ショップにも並ばない。
 
 ### 変更
