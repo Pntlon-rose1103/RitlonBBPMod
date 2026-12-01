@@ -415,8 +415,11 @@ public class RingoState_Retreat : NpcState
         MyPlugin.Log.LogInfo("[Ringo] Heading into the nearest door.");
     }
 
+    bool frozen;
     void Freeze()
     {
+        if (frozen) return;
+        frozen = true;
         ringo.SetMoveSpeed(0f);
         ChangeNavigationState(new NavigationState_DoNothing(npc, 0));
         ringo.SetClickable(true);
@@ -518,7 +521,7 @@ public class RingoDirector : MonoBehaviour
         PlaySfx(clipPowerOff); // メンテナンスの停電と同じ「電源が落ちる音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total);
-        if (owner != null) { ringoIcon = AddMapIcon(owner.transform); ringoObj = owner; } // 停電後は Ringo の位置もムーンストーンと同じアイコンで表示
+        if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵はムーンストーンのアイコン）で表示
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
     }
 
@@ -551,7 +554,16 @@ public class RingoDirector : MonoBehaviour
         {
             FieldInfo fiIcons = AccessTools.Field(typeof(Map), "icons");
             List<MapIcon> mapIcons = (ec != null && ec.map != null && fiIcons != null) ? fiIcons.GetValue(ec.map) as List<MapIcon> : null;
-            if (ringoIcon != null) icons.Add(ringoIcon);
+            if (ringoIcon != null)
+            {
+                FieldInfo fiArrows = AccessTools.Field(typeof(Map), "arrows");
+                FieldInfo fiTargets = AccessTools.Field(typeof(Map), "arrowTargets");
+                List<MapIcon> arrows = (ec != null && ec.map != null && fiArrows != null) ? fiArrows.GetValue(ec.map) as List<MapIcon> : null;
+                System.Collections.IList targets = (ec != null && ec.map != null && fiTargets != null) ? fiTargets.GetValue(ec.map) as System.Collections.IList : null;
+                int idx = arrows != null ? arrows.IndexOf(ringoIcon) : -1;
+                if (idx >= 0) { arrows.RemoveAt(idx); if (targets != null && idx < targets.Count) targets.RemoveAt(idx); }
+                Destroy(ringoIcon.gameObject);
+            }
             foreach (MapIcon i in icons)
             {
                 if (mapIcons != null) mapIcons.Remove(i);
@@ -660,10 +672,42 @@ public class RingoDirector : MonoBehaviour
                 }
             }
             if (mapSprite != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
+            // AddIcon はアイコンを「最寄りのマップタイル」の子にする。未探索タイルは非表示なので、アイコンごと隠れてしまう。
+            // マップ直下に付け替えて、未探索エリアでも表示されるようにする（位置は維持）
+            icon.transform.SetParent(ec.map.transform, true);
             RaiseAboveMap(icon);
             return icon;
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map icon failed: " + ex.Message); return null; }
+    }
+
+    // カグツチと同じ Map.AddArrow（動く対象を追従し、向きに合わせて回る矢印）。絵だけムーンストーンのアイコンにする
+    MapIcon AddRingoArrow(Ringo owner)
+    {
+        try
+        {
+            if (ec == null || ec.map == null) return null;
+            Entity ent = (owner.Navigator != null) ? owner.Navigator.Entity : owner.GetComponent<Entity>();
+            if (ent == null) return null;
+            ec.map.AddArrow(ent, Color.white);
+            List<MapIcon> arrows = AccessTools.Field(typeof(Map), "arrows").GetValue(ec.map) as List<MapIcon>;
+            if (arrows == null || arrows.Count == 0) return null;
+            MapIcon icon = arrows[arrows.Count - 1];
+            EnsureMapSprite(icon);
+            if (mapSprite != null && icon != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
+            return icon;
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map arrow failed: " + ex.Message); return null; }
+    }
+
+    void EnsureMapSprite(MapIcon pre)
+    {
+        if (mapSprite != null) return;
+        Texture2D tex = SpriteHelper.LoadTexture("MoonStoneArrow.png");
+        if (tex == null) return;
+        tex.filterMode = FilterMode.Point;
+        float ppu = (pre != null && pre.spriteRenderer != null && pre.spriteRenderer.sprite != null) ? pre.spriteRenderer.sprite.pixelsPerUnit : 16f;
+        mapSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu);
     }
 
     // 未探索エリア（タイルが描かれず背景が見える場所）でもアイコンが隠れないよう、

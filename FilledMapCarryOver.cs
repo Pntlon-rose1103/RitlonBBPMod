@@ -33,7 +33,8 @@ public static class FilledMapCarryOver
             if (m.Name != "AddItem") continue;
             var ps = m.GetParameters();
             if (ps.Length == 0 || ps[0].ParameterType != typeof(ItemObject)) continue;
-            harmony.Patch(m, postfix: new HarmonyMethod(typeof(FilledMapCarryOver), nameof(AddItemPostfix)));
+            string post = m.ReturnType == typeof(bool) ? nameof(AddItemPostfix) : nameof(AddItemPostfixVoid);
+            harmony.Patch(m, postfix: new HarmonyMethod(typeof(FilledMapCarryOver), post));
         }
 
         MethodInfo mainBegin = AccessTools.Method(typeof(MainGameManager), "BeginPlay");
@@ -48,11 +49,16 @@ public static class FilledMapCarryOver
     }
 
     // 通常フロアで Filled Map を手に入れた（AddItem が成功した）
-    public static void AddItemPostfix(ItemObject __0, bool __result)
+    // bool を返すオーバーロード用（成功した時だけ）
+    public static void AddItemPostfix(ItemObject __0, bool __result) { if (__result) MarkObtained(__0); }
+    // void のオーバーロード用（Harmony は void から __result を取れないため別メソッド）
+    public static void AddItemPostfixVoid(ItemObject __0) { MarkObtained(__0); }
+
+    static void MarkObtained(ItemObject __0)
     {
         try
         {
-            if (!__result || __0 == null || __0.itemType != Items.Map) return;
+            if (__0 == null || __0.itemType != Items.Map) return;
             if (!(Singleton<BaseGameManager>.Instance is MainGameManager)) return; // ラウンジでの購入などは対象外
             obtainedThisFloor = true;
             MyPlugin.Log.LogInfo("[FilledMap] Obtained on this floor — will be carried to the next lounge if the floor is cleared.");
