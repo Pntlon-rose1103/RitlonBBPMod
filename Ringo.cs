@@ -517,6 +517,7 @@ public class RingoDirector : MonoBehaviour
             darkened.Add(rc);
             rc.SetPower(false);
         }
+        GrayOutMachineRooms();
         CacheClips();
         PlaySfx(clipPowerOff); // メンテナンスの停電と同じ「電源が落ちる音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
@@ -533,6 +534,7 @@ public class RingoDirector : MonoBehaviour
         CacheClips();
         PlaySfx(clipPowerOn); // メンテナンスの復旧と同じ「電源が戻る音」
         try { ec.FlickerLights(false); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] FlickerLights stop failed: " + ex.Message); }
+        RestoreMachineRooms();
         restoring = true;
         // メンテナンス（ブレーカー）の停電中なら、そちらの復旧に任せる
         if (!AnyFuseBlown())
@@ -580,6 +582,52 @@ public class RingoDirector : MonoBehaviour
     static bool IsMoonstonePickup(Pickup p)
     {
         return p != null && p.item != null && p.item.itemType == ITM_Moonstone.MoonstoneType;
+    }
+
+    // ---- マシンの部屋の地図色: ブレーカーダウン（レバーOFF）と同じく、緑 → 灰色 ----
+    // PowerLeverController.ButtonPressed が OFF にする時と同じ処理（mapMaterial/color を powerOff 側にして Map.UpdateTile）
+    readonly List<PowerLeverController> grayed = new List<PowerLeverController>();
+    static readonly FieldInfo fiOffMat = AccessTools.Field(typeof(PowerLeverController), "powerOffMapMaterial");
+    static readonly FieldInfo fiOnMat = AccessTools.Field(typeof(PowerLeverController), "powerOnMapMaterial");
+    static readonly FieldInfo fiOffCol = AccessTools.Field(typeof(PowerLeverController), "powerOffMapColor");
+    static readonly FieldInfo fiOnCol = AccessTools.Field(typeof(PowerLeverController), "powerOnMapColor");
+    static readonly MethodInfo miUpdateMap = AccessTools.Method(typeof(PowerLeverController), "UpdateMap");
+
+    void SetLeverMap(PowerLeverController pl, bool on)
+    {
+        RoomController room = pl.PoweredRoom;
+        if (room == null) return;
+        object mat = (on ? fiOnMat : fiOffMat)?.GetValue(pl);
+        object col = (on ? fiOnCol : fiOffCol)?.GetValue(pl);
+        room.mapMaterial = mat as Material;
+        if (col is Color) room.color = (Color)col;
+        miUpdateMap?.Invoke(pl, null);
+    }
+
+    void GrayOutMachineRooms()
+    {
+        grayed.Clear();
+        try
+        {
+            foreach (PowerLeverController pl in Object.FindObjectsOfType<PowerLeverController>())
+            {
+                if (pl == null || !pl.IsOn || pl.PoweredRoom == null || !darkened.Contains(pl.PoweredRoom)) continue;
+                SetLeverMap(pl, false);
+                grayed.Add(pl);
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Gray-out failed: " + ex.Message); }
+    }
+
+    void RestoreMachineRooms()
+    {
+        try
+        {
+            foreach (PowerLeverController pl in grayed)
+                if (pl != null && pl.IsOn) SetLeverMap(pl, true); // レバーを切られたままなら灰色のまま
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Gray restore failed: " + ex.Message); }
+        grayed.Clear();
     }
 
     static bool AnyFuseBlown()
