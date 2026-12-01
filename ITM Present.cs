@@ -39,7 +39,7 @@ public class ITM_Present : Item
             return false;
         }
 
-        ItemObject chosen = candidates[Random.Range(0, candidates.Count)];
+        ItemObject chosen = PickVariant(candidates[Random.Range(0, candidates.Count)]);
         MyPlugin.Log.LogInfo($"[Present] Chose: {chosen.name} (nameKey={chosen.nameKey})");
 
         // スポーン先を決定：目の前のマス → 壁なら自分のマス
@@ -90,6 +90,31 @@ public class ITM_Present : Item
 
         MyPlugin.Log.LogWarning("[Present] No Pickup found in scene.");
         return null;
+    }
+
+    // YTP（Points）とステッカーパック（StickerPack）は種類違いが複数あるので、
+    // 排出時にそのアイテムの全バージョンからランダムに1つ選ぶ（排出確率は他アイテムと同じ1枠のまま）。
+    private static ItemObject PickVariant(ItemObject chosen)
+    {
+        if (chosen == null) return chosen;
+        if (chosen.itemType != Items.Points && chosen.itemType != Items.StickerPack) return chosen;
+
+        List<ItemObject> variants = new List<ItemObject>();
+        ItemMetaData meta = ItemMetaStorage.Instance.FindByEnum(chosen.itemType);
+        if (meta != null && meta.itemObjects != null)
+            foreach (ItemObject io in meta.itemObjects)
+                if (io != null && !variants.Contains(io)) variants.Add(io);
+
+        // メタに1種類しか無い場合は、同じ itemType の ItemObject を全体から探す
+        if (variants.Count <= 1)
+            foreach (ItemObject io in Resources.FindObjectsOfTypeAll<ItemObject>())
+                if (io != null && io.itemType == chosen.itemType && io.itemSpriteLarge != null && !variants.Contains(io))
+                    variants.Add(io);
+
+        if (variants.Count == 0) return chosen;
+        ItemObject picked = variants[Random.Range(0, variants.Count)];
+        MyPlugin.Log.LogInfo($"[Present] Variant pick for {chosen.itemType}: {picked.name} ({variants.Count} variants)");
+        return picked;
     }
 
     /// <summary>
