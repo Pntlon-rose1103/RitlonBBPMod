@@ -92,6 +92,7 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "Ed_Tool_npc_ringo5",                "Ringo (Five Stones)" },
         { "Ed_Tool_npc_ringo5_Desc",           "Blackout NPC. Spawns 5 Moonstones." },
         { "Ed_Tool_item_moonstone",             "Moonstone" },
+        { "Ed_Tool_item_moonstone_Desc",        "Give them to Ringo to restore the power. Each one slows you by 15%." },
         { "Ed_Tool_item_waterbottle",           "Waterbottle" },
         { "Ed_Tool_item_waterbottle_Desc",      "Restores stamina and puts out nearby fires. Refill it at a water fountain." },
     };
