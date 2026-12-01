@@ -14,7 +14,7 @@ using UnityEngine;
 //       （メンテナンス＝ブレーカー停電とは別管理。メンテナンスの復旧では直らない）
 //   ・接触後は 10 秒プレイヤーから離れ（見られていても動く）、最寄りの普通のドアに入り、
 //       入ってから 2 秒動いて静止する
-//   ・静止した Ringo に、フロア上に生まれた Moonstone を持ってクリックして渡す（分けて渡してもOK）。規定数がそろうと復旧
+//   ・静止した Ringo に、フロア上に生まれた Moonstone を持ってクリックして渡す（分けて渡してもOK）。規定数がそろうと復旧し、Ringo は消滅する
 //       （F1=1個 / F2=2個 / F3以降=3個。持っていないと復旧しない）
 // =====================================================================
 public class Ringo : NPC, IClickable<int>
@@ -89,11 +89,12 @@ public class Ringo : NPC, IClickable<int>
         MyPlugin.Log.LogInfo($"[Ringo] Received {held} Moonstone(s) ({dir.Delivered}/{dir.StoneTotal}).");
         if (dir.Delivered < dir.StoneTotal) return;
         dir.Restore();
+        // 復旧したら Ringo は消滅する
         IsFrozen = false;
         if (clickObj != null) clickObj.SetActive(false);
-        // 復旧後は再び近づいてくる（次の接触でまた停電＋新しい Moonstone）
-        SetMoveSpeed(SPEED);
-        behaviorStateMachine.ChangeState(new RingoState_Approach(this));
+        MyPlugin.Log.LogInfo("[Ringo] Returned all Moonstones. Ringo vanishes.");
+        if (ec != null && ec.Npcs != null) ec.Npcs.Remove(this);
+        Destroy(gameObject);
     }
     public void ClickableSighted(int player) { }
     public void ClickableInSight(int player) { }
