@@ -351,6 +351,40 @@ public class RingoDirector : MonoBehaviour
     bool restoring;
     static Sprite mapSprite;
 
+    // ---- 効果音: メンテナンス（BreakerController）の電源断／電源復旧の音を借りる ----
+    static AudioClip clipPowerOff, clipPowerOn;
+    AudioSource sfx;
+
+    static void CacheClips()
+    {
+        if (clipPowerOff != null && clipPowerOn != null) return;
+        try
+        {
+            FieldInfo fOff = AccessTools.Field(typeof(BreakerController), "audMotorStopAmbient");
+            FieldInfo fOn = AccessTools.Field(typeof(BreakerController), "audLightsOn");
+            foreach (BreakerController b in Resources.FindObjectsOfTypeAll<BreakerController>())
+            {
+                if (b == null) continue;
+                if (clipPowerOff == null && fOff != null) clipPowerOff = fOff.GetValue(b) as AudioClip;
+                if (clipPowerOn == null && fOn != null) clipPowerOn = fOn.GetValue(b) as AudioClip;
+                if (clipPowerOff != null && clipPowerOn != null) break;
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Breaker sounds lookup failed: " + ex.Message); }
+    }
+
+    void PlaySfx(AudioClip clip)
+    {
+        if (clip == null) { MyPlugin.Log.LogWarning("[Ringo] Breaker sound not found."); return; }
+        if (sfx == null)
+        {
+            sfx = gameObject.AddComponent<AudioSource>();
+            sfx.spatialBlend = 0f; // 2D（どこにいても聞こえる）
+            sfx.playOnAwake = false;
+        }
+        sfx.PlayOneShot(clip);
+    }
+
     public static RingoDirector Get(EnvironmentController ec)
     {
         if (Instance == null)
@@ -358,6 +392,7 @@ public class RingoDirector : MonoBehaviour
             GameObject go = new GameObject("RingoDirector");
             Instance = go.AddComponent<RingoDirector>();
             Instance.ec = ec;
+            CacheClips();
             // 前のフロアから持ち越した Moonstone は消す
             PlayerManager p0 = Singleton<CoreGameManager>.Instance != null ? Singleton<CoreGameManager>.Instance.GetPlayer(0) : null;
             ITM_Moonstone.RemoveAll(p0);
@@ -378,6 +413,8 @@ public class RingoDirector : MonoBehaviour
             darkened.Add(rc);
             rc.SetPower(false);
         }
+        CacheClips();
+        PlaySfx(clipPowerOff); // メンテナンスの停電と同じ「電源が落ちる音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total);
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
@@ -388,6 +425,8 @@ public class RingoDirector : MonoBehaviour
     {
         if (!blackout) return;
         blackout = false;
+        CacheClips();
+        PlaySfx(clipPowerOn); // メンテナンスの復旧と同じ「電源が戻る音」
         restoring = true;
         // メンテナンス（ブレーカー）の停電中なら、そちらの復旧に任せる
         if (!AnyFuseBlown())
