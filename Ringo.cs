@@ -19,6 +19,7 @@ using UnityEngine;
 // =====================================================================
 public class Ringo : NPC, IClickable<int>
 {
+    public const float WANDER_SPEED = 14f;
     public const float SPEED = 28f;           // 近づく／離れる速さ
     public const float TOUCH_DISTANCE = 4f;   // 接触判定
     public const float RETREAT_TIME = 10f;    // 接触後に離れる秒数
@@ -90,8 +91,8 @@ public class Ringo : NPC, IClickable<int>
         base.Initialize();
         IsFrozen = false;
         RingoDirector.Get(ec);
-        SetMoveSpeed(SPEED);
-        behaviorStateMachine.ChangeState(new RingoState_Approach(this));
+        SetMoveSpeed(WANDER_SPEED);
+        behaviorStateMachine.ChangeState(new RingoState_Wander(this)); // 最初は適当に徘徊し、プレイヤーを見つけたら追跡へ
     }
 
     public void SetMoveSpeed(float speed)
@@ -232,6 +233,39 @@ public class RingoClickRelay : MonoBehaviour, IClickable<int>
 // =====================================================================
 // 近づく — 見られていない間だけ動く
 // =====================================================================
+// =====================================================================
+// 初期状態 — 適当に徘徊。プレイヤーを見つけたら追跡（Approach）へ
+// =====================================================================
+public class RingoState_Wander : NpcState, IEntityTrigger
+{
+    Ringo ringo;
+    public RingoState_Wander(Ringo npc) : base(npc) { ringo = npc; }
+
+    public override void Enter()
+    {
+        base.Enter();
+        ringo.SetMoveSpeed(Ringo.WANDER_SPEED);
+        ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
+    }
+
+    public override void Update()
+    {
+        base.Update();
+        if (npc.looker.PlayerInSight()) // NPC がプレイヤーを見つけた
+            npc.behaviorStateMachine.ChangeState(new RingoState_Approach(ringo));
+    }
+
+    public void EntityTriggerEnter(Entity otherEntity, Collider other, bool validCollision)
+    {
+        if (!validCollision) return;
+        PlayerManager pm = otherEntity != null ? otherEntity.GetComponent<PlayerManager>() : null;
+        if (pm == null && other != null) pm = other.GetComponentInParent<PlayerManager>();
+        if (pm != null) ringo.OnTouch();
+    }
+    public void EntityTriggerStay(Entity otherEntity, Collider other, bool validCollision) { EntityTriggerEnter(otherEntity, other, validCollision); }
+    public void EntityTriggerExit(Entity otherEntity, Collider other, bool validCollision) { }
+}
+
 public class RingoState_Approach : NpcState, IEntityTrigger
 {
     Ringo ringo;
