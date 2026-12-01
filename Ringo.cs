@@ -120,6 +120,14 @@ public class Ringo : NPC, IClickable<int>
         MyPlugin.Log.LogInfo("Ringo registered (normal + Studio 1-5).");
     }
 
+    // ポスター（キャラ図鑑）の表示名: 通常は "Ringo"、Studio 用は "Ringo (One Stone)" など
+    static string PosterName(int stones)
+    {
+        if (stones <= 0) return "Ringo";
+        string[] w = { "", "One", "Two", "Three", "Four", "Five" };
+        return "Ringo (" + w[stones] + (stones == 1 ? " Stone)" : " Stones)");
+    }
+
     static void Build(Texture2D poster, Sprite sprite, string enumName, int stones)
     {
         Ringo npc = new NPCBuilder<Ringo>(MyPlugin.Instance.Info)
@@ -128,7 +136,7 @@ public class Ringo : NPC, IClickable<int>
             .SetMetaName(enumName)
             .SetPoster(
                 poster,
-                "Ringo",
+                PosterName(stones),
                 "She creeps closer whenever you look away.\nTouch her and the lights go out...\nFind the Moonstones and bring them to her.")
             .AddTrigger()
             .AddLooker()
