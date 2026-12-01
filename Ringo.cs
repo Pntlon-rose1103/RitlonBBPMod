@@ -386,7 +386,18 @@ public class RingoDirector : MonoBehaviour
 
         foreach (Pickup p in stones) if (p != null) Destroy(p.gameObject);
         stones.Clear();
-        foreach (MapIcon i in icons) if (i != null) Destroy(i.gameObject);
+        // マップの icons リストから外してから消す（残すと Map.Update が破棄済みアイコンで NullReference になる）
+        try
+        {
+            FieldInfo fiIcons = AccessTools.Field(typeof(Map), "icons");
+            List<MapIcon> mapIcons = (ec != null && ec.map != null && fiIcons != null) ? fiIcons.GetValue(ec.map) as List<MapIcon> : null;
+            foreach (MapIcon i in icons)
+            {
+                if (mapIcons != null) mapIcons.Remove(i);
+                if (i != null) Destroy(i.gameObject);
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Icon cleanup failed: " + ex.Message); }
         icons.Clear();
         total = 0;
         MyPlugin.Log.LogInfo("[Ringo] Power restored.");
