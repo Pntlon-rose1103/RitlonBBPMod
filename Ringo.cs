@@ -103,7 +103,8 @@ public class Ringo : NPC, IClickable<int>
 
     public static void Register()
     {
-        Texture2D poster = SpriteHelper.LoadTexture("Ringo_256.png");
+        Texture2D poster = SpriteHelper.LoadTexture("ringo_poster.png")
+                           ?? SpriteHelper.LoadTexture("Ringo_256.png");
         Sprite sprite = SpriteHelper.LoadSprite("Ringo_256.png");
 
         // 通常プレイ用（Moonstone の数はフロアで決まる）
