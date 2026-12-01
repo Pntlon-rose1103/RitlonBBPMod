@@ -39,7 +39,8 @@ public static class StudioLink
 
     // Mod が追加する NPC（enum 名）。alias は小文字
     public static readonly string[] ModNpcs =
-        { "MrWhistle", "Kemoneko", "Anubis", "MrKtPlayer", "Biten", "Minto", "Mogigi", "Kagutsuchi" };
+        { "MrWhistle", "Kemoneko", "Anubis", "MrKtPlayer", "Biten", "Minto", "Mogigi", "Kagutsuchi",
+          "Ringo1", "Ringo2", "Ringo3", "Ringo4", "Ringo5" }; // Ringo は Moonstone 1〜5個の5枠
 
     // Mod が追加するアイテム（enum 名, alias）
     public static readonly (string enumName, string alias)[] ModItems =

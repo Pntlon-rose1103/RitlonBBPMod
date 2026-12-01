@@ -97,14 +97,30 @@ public class Ringo : NPC, IClickable<int>
     public bool ClickableHidden() { return false; }
     public bool ClickableRequiresNormalHeight() { return false; }
 
+    // 0 = フロア数で自動（F1=1 / F2=2 / F3以降=3）。1〜5 = Level Studio 用に Moonstone の数を固定
+    public int FixedStones = 0;
+    public const int STUDIO_MAX = 5;
+
     public static void Register()
     {
         Texture2D poster = SpriteHelper.LoadTexture("Ringo_256.png");
+        Sprite sprite = SpriteHelper.LoadSprite("Ringo_256.png");
 
+        // 通常プレイ用（Moonstone の数はフロアで決まる）
+        Build(poster, sprite, "Ringo", 0);
+        // Level Studio 用: Moonstone が 1〜5 個の Ringo（5 枠）
+        for (int n = 1; n <= STUDIO_MAX; n++)
+            Build(poster, sprite, "Ringo" + n, n);
+
+        MyPlugin.Log.LogInfo("Ringo registered (normal + Studio 1-5).");
+    }
+
+    static void Build(Texture2D poster, Sprite sprite, string enumName, int stones)
+    {
         Ringo npc = new NPCBuilder<Ringo>(MyPlugin.Instance.Info)
-            .SetName("Ringo")
-            .SetEnum("Ringo")
-            .SetMetaName("Ringo")
+            .SetName(enumName)
+            .SetEnum(enumName)
+            .SetMetaName(enumName)
             .SetPoster(
                 poster,
                 "Ringo",
@@ -113,13 +129,11 @@ public class Ringo : NPC, IClickable<int>
             .AddLooker()
             .AddSpawnableRoomCategories(RoomCategory.Hall)
             .Build();
+        npc.FixedStones = stones;
 
-        Sprite sprite = SpriteHelper.LoadSprite("Ringo_256.png");
         npc.spriteRenderer[0].sprite = sprite;
-        EditorSprites.Register("Ringo", sprite);
+        EditorSprites.Register(enumName, sprite);
         npc.spriteRenderer[0].transform.localScale = new Vector3(SCALE, SCALE, SCALE);
-
-        MyPlugin.Log.LogInfo("Ringo registered.");
     }
 }
 
@@ -336,7 +350,7 @@ public class RingoDirector : MonoBehaviour
             darkened.Add(rc);
             rc.SetPower(false);
         }
-        total = StoneCountForFloor();
+        total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total);
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
     }
