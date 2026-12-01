@@ -28,6 +28,63 @@ public class Ringo : NPC, IClickable<int>
     public bool IsFrozen;
     GameObject clickObj;
 
+    // ---- 見られている間の効果音（The Test = LookAtGuy が見られている時と同じ: audLoop をループ + audSighted を1回）----
+    static SoundObject audSighted, audLoop;
+    PropagatedAudioManager loopAud, rumbleAud;
+    bool seenSoundOn;
+
+    static void FindSeenSounds()
+    {
+        if (audSighted != null && audLoop != null) return;
+        try
+        {
+            FieldInfo fS = AccessTools.Field(typeof(LookAtGuy), "audSighted");
+            FieldInfo fL = AccessTools.Field(typeof(LookAtGuy), "audLoop");
+            foreach (LookAtGuy g in Resources.FindObjectsOfTypeAll<LookAtGuy>())
+            {
+                if (g == null) continue;
+                if (audSighted == null && fS != null) audSighted = fS.GetValue(g) as SoundObject;
+                if (audLoop == null && fL != null) audLoop = fL.GetValue(g) as SoundObject;
+                if (audSighted != null && audLoop != null) break;
+            }
+            if (audSighted == null || audLoop == null) MyPlugin.Log.LogWarning("[Ringo] The Test sounds not found.");
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] The Test sounds lookup failed: " + ex.Message); }
+    }
+
+    PropagatedAudioManager MakeAud(string name)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(transform, false);
+        PropagatedAudioManager a = go.AddComponent<PropagatedAudioManager>();
+        a.audioDevice = go.AddComponent<AudioSource>();
+        return a;
+    }
+
+    public void SetSeenSound(bool on)
+    {
+        if (on == seenSoundOn) return;
+        seenSoundOn = on;
+        try
+        {
+            FindSeenSounds();
+            if (loopAud == null) loopAud = MakeAud("RingoLoopAud");
+            if (rumbleAud == null) rumbleAud = MakeAud("RingoRumbleAud");
+            if (on)
+            {
+                loopAud.SetLoop(true);
+                loopAud.maintainLoop = true;
+                if (audLoop != null) loopAud.QueueAudio(audLoop);
+                if (audSighted != null) rumbleAud.PlaySingle(audSighted);
+            }
+            else
+            {
+                loopAud.FlushQueue(true);
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Seen sound failed: " + ex.Message); }
+    }
+
     public override void Initialize()
     {
         base.Initialize();
@@ -202,8 +259,15 @@ public class RingoState_Approach : NpcState, IEntityTrigger
         // ※ PlayerInSight() は「NPC がプレイヤーを見つけたか」なので逆。
         //   「プレイヤーの画面に自分が映っているか」は Looker.IsVisible（LookAtGuy などと同じ）
         bool seen = npc.looker.IsVisible;
+        ringo.SetSeenSound(seen);
         ringo.SetMoveSpeed(seen ? 0f : Ringo.SPEED);
         npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(pm.transform.position);
+    }
+
+    public override void Exit()
+    {
+        base.Exit();
+        ringo.SetSeenSound(false); // 接触などで状態が変わったら、見られている間の音を止める
     }
 
     public void EntityTriggerEnter(Entity otherEntity, Collider other, bool validCollision)
