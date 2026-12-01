@@ -187,8 +187,10 @@ public class RingoState_Approach : NpcState, IEntityTrigger
         Vector3 diff = pm.transform.position - npc.transform.position; diff.y = 0f;
         if (diff.magnitude <= Ringo.TOUCH_DISTANCE) { ringo.OnTouch(); return; }
 
-        // 見られている間は止まる
-        bool seen = npc.looker.PlayerInSight();
+        // プレイヤーに見られている間は止まる。
+        // ※ PlayerInSight() は「NPC がプレイヤーを見つけたか」なので逆。
+        //   「プレイヤーの画面に自分が映っているか」は Looker.IsVisible（LookAtGuy などと同じ）
+        bool seen = npc.looker.IsVisible;
         ringo.SetMoveSpeed(seen ? 0f : Ringo.SPEED);
         npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(pm.transform.position);
     }
