@@ -621,6 +621,13 @@ public class RingoDirector : MonoBehaviour
             if (c != null) miUpdateTile.Invoke(ec.map, new object[] { c.position.x, c.position.z, c.ConstBin, room });
     }
 
+    static readonly FieldInfo fiHasActivity = AccessTools.Field(typeof(RoomController), "hasActivity");
+    static bool HasMachine(RoomController rc)
+    {
+        try { if (fiHasActivity != null) return (bool)fiHasActivity.GetValue(rc); } catch { }
+        return rc.HasIncompleteActivity;
+    }
+
     void GrayOutMachineRooms()
     {
         grayedRooms.Clear();
@@ -628,7 +635,7 @@ public class RingoDirector : MonoBehaviour
         {
             foreach (RoomController rc in darkened)
             {
-                if (rc == null || !rc.HasIncompleteActivity) continue; // マシンが未起動の部屋だけ
+                if (rc == null || !HasMachine(rc)) continue; // マシンのある部屋（ノート取得済みでも緑なので対象）
                 grayedRooms[rc] = rc.color;
                 rc.color = Color.gray;
                 RepaintRoom(rc);
