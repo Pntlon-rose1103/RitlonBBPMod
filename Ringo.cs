@@ -621,10 +621,37 @@ public class RingoDirector : MonoBehaviour
                 }
             }
             if (mapSprite != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
+            RaiseAboveMap(icon);
             icons.Add(icon);
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map icon failed: " + ex.Message); }
     }
+
+    // 未探索エリア（タイルが描かれず背景が見える場所）でもアイコンが隠れないよう、
+    // マップ内の全スプライトより手前（描画順）に出す。同じソートレイヤー・マップ用レイヤーに揃える
+    void RaiseAboveMap(MapIcon icon)
+    {
+        try
+        {
+            SpriteRenderer mine = icon.spriteRenderer;
+            if (mine == null || ec == null || ec.map == null) return;
+            int top = mine.sortingOrder, layerId = mine.sortingLayerID;
+            foreach (SpriteRenderer sr in ec.map.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                if (sr == null || sr == mine) continue;
+                if (sr.sortingOrder >= top) { top = sr.sortingOrder + 1; layerId = sr.sortingLayerID; }
+            }
+            mine.sortingLayerID = layerId;
+            mine.sortingOrder = top;
+            if (!loggedIconOrder)
+            {
+                loggedIconOrder = true;
+                MyPlugin.Log.LogInfo($"[Ringo] Map icon: layer={icon.gameObject.layer} sortingOrder={top} sortingLayer={layerId}");
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] RaiseAboveMap failed: " + ex.Message); }
+    }
+    static bool loggedIconOrder;
 
     // ---- 毎フレーム ----
     void Update()
