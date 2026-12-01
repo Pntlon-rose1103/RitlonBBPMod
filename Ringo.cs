@@ -438,7 +438,7 @@ public class RingoDirector : MonoBehaviour
     public int StoneTotal { get { return total; } }
     public int Delivered;               // Ringo に渡した Moonstone の数
 
-    const float SLOW_PER_STONE = 0.10f;
+    const float SLOW_PER_STONE = 0.15f;
 
     EnvironmentController ec;
     bool blackout;
@@ -800,7 +800,7 @@ public class RingoDirector : MonoBehaviour
         if (blackout) UpdateElevators();
     }
 
-    // 持っている Moonstone 1個につき移動速度 -10%
+    // 持っている Moonstone 1個につき移動速度 -15%
     void UpdateBurden()
     {
         if (player == null || player.Am == null) return;

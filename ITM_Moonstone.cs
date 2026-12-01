@@ -6,7 +6,7 @@ using UnityEngine;
 // Moonstone（ムーンストーン）
 //   ・Ringo が起こした停電を直すための鍵アイテム。使うことはできない（Use は false で残る）
 //   ・Ringo の接触時にフロア上へ生成される（F1=1個 / F2=2個 / F3以降=3個）。マップに位置が出る
-//   ・持っている間、1個につき移動速度が 10% 下がる（RingoDirector が毎フレーム反映）
+//   ・持っている間、1個につき移動速度が 15% 下がる（RingoDirector が毎フレーム反映）
 //   ・Present・ショップには出ない（Present は ExcludedNameKeys、ショップは登録しない）
 // =====================================================================
 public class ITM_Moonstone : Item

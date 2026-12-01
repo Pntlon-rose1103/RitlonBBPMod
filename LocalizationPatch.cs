@@ -57,7 +57,7 @@ public static class LocalizationManager_GetLocalizedText_Patch
         { "ACola",                  "ACOLA" },
         { "ACola_desc",             "ACOLA\nB Soda's rival — its overflowing fizz blocks your sight too!" },
         { "Moonstone",              "Moonstone" },
-        { "Moonstone_desc",         "Moonstone\nGive them to Ringo to restore the power. Each one slows you by 10%." },
+        { "Moonstone_desc",         "Moonstone\nGive them to Ringo to restore the power. Each one slows you by 15%." },
         { "Waterbottle_desc",       "Waterbottle\nRight-click to drink and restore stamina (1.0).\nLeft-click a fire to put it out (0.3),\nor a burning elevator (1.0).\nCharge 0.1 per click at a water fountain (max 2.0)." },
 
         // ---- メインメニューの Extreme モードボタン ----
