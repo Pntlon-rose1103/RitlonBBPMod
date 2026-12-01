@@ -143,7 +143,7 @@ public class MyPlugin : BaseUnityPlugin
                 AddItemToSceneObjShop(so, "Present", 225);
                 AddItemToSceneObjShop(so, "PartyHat", 125);
                 AddItemToSceneObjShop(so, "ACola", 225);
-                AddItemToSceneObjShop(so, "Moonstone", 125); // 値段 999999 でほぼ買えない（ITM_Moonstone.Register）
+                AddItemToSceneObjShop(so, "Moonstone", 10);  // 値段 999999 でほぼ買えない（ITM_Moonstone.Register）
 
                 if (levelObjects.Length == 0) return;
 
