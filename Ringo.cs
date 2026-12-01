@@ -460,6 +460,7 @@ public class RingoDirector : MonoBehaviour
     // BreakerController の音は SoundObject（中の soundClip が AudioClip）。
     //   停電: audMotorStop（モーターが止まる）+ audMotorStopAmbient（環境音の停止音）
     //   復旧: audLightsOn（照明が戻る）
+    const float SFX_VOLUME = 0.25f; // 停電・復旧音の音量（1.0 が元の大きさ。うるさければ下げる）
     static AudioClip clipMotorStop;
     static AudioClip ClipOf(object soundObject)
     {
@@ -505,7 +506,7 @@ public class RingoDirector : MonoBehaviour
             sfx.spatialBlend = 0f; // 2D（どこにいても聞こえる）
             sfx.playOnAwake = false;
         }
-        sfx.PlayOneShot(clip);
+        sfx.PlayOneShot(clip, SFX_VOLUME);
     }
 
     public static RingoDirector Get(EnvironmentController ec)
