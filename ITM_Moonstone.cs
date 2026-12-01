@@ -7,7 +7,7 @@ using UnityEngine;
 //   ・Ringo が起こした停電を直すための鍵アイテム。使うことはできない（Use は false で残る）
 //   ・Ringo の接触時にフロア上へ生成される（F1=1個 / F2=2個 / F3以降=3個）。マップに位置が出る
 //   ・持っている間、1個につき移動速度が 15% 下がる（RingoDirector が毎フレーム反映）
-//   ・Present・ショップには出ない（Present は ExcludedNameKeys、ショップは登録しない）
+//   ・Present には出ない（ExcludedNameKeys）。ジョニーの店には 999999 YTP で並ぶ（ほぼ買えない）
 // =====================================================================
 public class ITM_Moonstone : Item
 {
@@ -48,7 +48,7 @@ public class ITM_Moonstone : Item
         item.item = comp;
         item.itemSpriteSmall = sprite;
         item.itemSpriteLarge = sprite;
-        item.price = 9999;          // ショップには並べない（念のため高額）
+        item.price = 999999;        // ジョニーの店に並ぶが、ほぼ買えない値段
         item.addToInventory = true;
         item.nameKey = "Moonstone";
         item.descKey = "Moonstone_desc";
