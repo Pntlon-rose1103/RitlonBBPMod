@@ -396,13 +396,7 @@ public class RingoDirector : MonoBehaviour
         restoring = false;
 
         foreach (var kv in locked)
-        {
-            Elevator el = kv.Key;
-            if (el == null) continue;
-            if (el.GetComponent<ElevatorFireGuard>() != null) continue; // 炎上中は炎の復旧に任せる
-            if (ElevatorBurner.GetState(el) == (int)ElevatorState.OutOfOrder && kv.Value != (int)ElevatorState.OutOfOrder)
-                ElevatorBurner.SetState(el, kv.Value);
-        }
+            ElevatorHold.Release(kv.Key, kv.Value); // 炎上中など他の保留が残っていれば、そちらの解除まで閉じたまま
         locked.Clear();
 
         // 持ち替え（スロットいっぱいで拾う）をすると、この Pickup は入れ替わった別アイテムの入れ物になる。
@@ -574,6 +568,7 @@ public class RingoDirector : MonoBehaviour
                 continue;
             }
             locked[el] = cur;
+            ElevatorHold.Acquire(el);
             ElevatorBurner.SetState(el, (int)ElevatorState.OutOfOrder);
         }
     }

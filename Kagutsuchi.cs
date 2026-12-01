@@ -945,6 +945,68 @@ public class BurntDoor : MonoBehaviour
 }
 
 
+// ── エレベーターの「保留」（Kagutsuchi の炎・Ringo の停電で共用）──────────────
+// 全ノートを集めると、バニラの ElevatorManager が出口のエレベーターを OpenForExit にして
+// ゲートを開く。こちらが毎回 OutOfOrder に戻すと、開く→閉じるが繰り返されて見た目
+// （閉じたゲート・閉店表示）が崩れる。そこで、保留中のエレベーターはバニラの
+// 「壊れたエレベーター」リスト（ElevatorManager.brokenElevators）に入れ、
+// バニラ側が状態を触らないようにする。解除時は、バニラが覚えている本来の状態に戻す。
+public static class ElevatorHold
+{
+    static readonly System.Reflection.FieldInfo fiManager = AccessTools.Field(typeof(Elevator), "manager");
+    static readonly System.Reflection.FieldInfo fiBroken = AccessTools.Field(typeof(ElevatorManager), "brokenElevators");
+    static readonly Dictionary<Elevator, int> counts = new Dictionary<Elevator, int>();
+
+    static List<Elevator> BrokenList(Elevator el, out ElevatorManager mgr)
+    {
+        mgr = fiManager != null ? fiManager.GetValue(el) as ElevatorManager : null;
+        return (mgr != null && fiBroken != null) ? fiBroken.GetValue(mgr) as List<Elevator> : null;
+    }
+
+    public static void Acquire(Elevator el)
+    {
+        if (el == null) return;
+        try
+        {
+            int n; counts.TryGetValue(el, out n);
+            counts[el] = n + 1;
+            if (n > 0) return;
+            ElevatorManager mgr;
+            List<Elevator> broken = BrokenList(el, out mgr);
+            if (broken != null && !broken.Contains(el)) broken.Add(el);
+        }
+        catch (System.Exception e) { MyPlugin.Log.LogWarning("[ElevatorHold] Acquire failed: " + e.Message); }
+    }
+
+    // 全員が解除したら、バニラの管理に戻して、本来の状態（バニラが覚えているもの）へ
+    public static void Release(Elevator el, int fallbackState)
+    {
+        if (el == null) return;
+        try
+        {
+            int n; if (!counts.TryGetValue(el, out n)) return;
+            n--;
+            if (n > 0) { counts[el] = n; return; }
+            counts.Remove(el);
+
+            ElevatorManager mgr;
+            List<Elevator> broken = BrokenList(el, out mgr);
+            if (broken != null) broken.Remove(el);
+
+            if (ElevatorBurner.GetState(el) != (int)ElevatorState.OutOfOrder) return;
+            int st = fallbackState;
+            if (mgr != null)
+            {
+                int intended = (int)mgr.GetIntendedElevatorState(el);
+                if (intended != (int)ElevatorState.OutOfOrder) st = intended;
+            }
+            if (st != (int)ElevatorState.OutOfOrder)
+                ElevatorBurner.SetState(el, st);
+        }
+        catch (System.Exception e) { MyPlugin.Log.LogWarning("[ElevatorHold] Release failed: " + e.Message); }
+    }
+}
+
 // ── エレベーターの炎上 ─────────────────────────────────────────────
 // 炎上中は OutOfOrder 状態に固定（扉閉・入れない）。炎（FireWall）が
 // BSODA／洪水／カグツチ接触で消えたら、元の状態に戻す。
@@ -1045,6 +1107,7 @@ public static class ElevatorBurner
         g.fire = fireGate;
         g.fire2 = fireIn;
         g.pending = st;
+        ElevatorHold.Acquire(target);
         SetState(target, (int)ElevatorState.OutOfOrder);
         MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator set on fire (was state " + st + ").");
     }
@@ -1076,8 +1139,7 @@ public class ElevatorFireGuard : MonoBehaviour
         // 炎が消えた → 元の状態に戻す
         if (out1 && out2)
         {
-            if (cur == (int)ElevatorState.OutOfOrder)
-                ElevatorBurner.SetState(elevator, pending);
+            ElevatorHold.Release(elevator, pending); // バニラの管理に戻し、本来の状態へ
             MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator fire out. Restored state " + pending + ".");
             Destroy(this);
             return;
