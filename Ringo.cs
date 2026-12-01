@@ -828,7 +828,29 @@ public class RingoDirector : MonoBehaviour
 
         if (ringoIcon != null) ringoIcon.gameObject.SetActive(ringoObj != null);
 
-        if (blackout) UpdateElevators();
+        if (blackout) { UpdateElevators(); CheckStoneShortage(); }
+    }
+
+    // ---- Moonstone の救済 ----
+    // Mrkt の入れ替え・Bully の持ち去りなどで Moonstone が足りなくなったら、不足分を追加で生成する
+    float shortageTimer;
+    void CheckStoneShortage()
+    {
+        shortageTimer -= Time.deltaTime;
+        if (shortageTimer > 0f) return;
+        shortageTimer = 1f;
+        if (player == null || ITM_Moonstone.Obj == null) return;
+
+        int need = total - Delivered;
+        if (need <= 0) return;
+        int present = ITM_Moonstone.CountHeld(player);
+        foreach (Pickup pk in Object.FindObjectsOfType<Pickup>())
+            if (IsMoonstonePickup(pk) && pk.gameObject.activeInHierarchy) present++;
+        if (present >= need) return;
+
+        int lack = need - present;
+        MyPlugin.Log.LogInfo($"[Ringo] Moonstone shortage: need={need}, present={present}. Spawning {lack} more.");
+        SpawnStones(lack);
     }
 
     // 持っている Moonstone 1個につき移動速度 -15%
