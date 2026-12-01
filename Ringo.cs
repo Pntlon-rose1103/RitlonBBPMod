@@ -457,27 +457,48 @@ public class RingoDirector : MonoBehaviour
     static AudioClip clipPowerOff, clipPowerOn;
     AudioSource sfx;
 
+    // BreakerController の音は SoundObject（中の soundClip が AudioClip）。
+    //   停電: audMotorStop（モーターが止まる）+ audMotorStopAmbient（環境音の停止音）
+    //   復旧: audLightsOn（照明が戻る）
+    static AudioClip clipMotorStop;
+    static AudioClip ClipOf(object soundObject)
+    {
+        if (soundObject == null) return null;
+        if (soundObject is AudioClip) return (AudioClip)soundObject;
+        FieldInfo f = AccessTools.Field(soundObject.GetType(), "soundClip");
+        return f != null ? f.GetValue(soundObject) as AudioClip : null;
+    }
+
     static void CacheClips()
     {
-        if (clipPowerOff != null && clipPowerOn != null) return;
+        if (clipPowerOff != null && clipPowerOn != null && clipMotorStop != null) return;
         try
         {
             FieldInfo fOff = AccessTools.Field(typeof(BreakerController), "audMotorStopAmbient");
+            FieldInfo fMotor = AccessTools.Field(typeof(BreakerController), "audMotorStop");
             FieldInfo fOn = AccessTools.Field(typeof(BreakerController), "audLightsOn");
-            foreach (BreakerController b in Resources.FindObjectsOfTypeAll<BreakerController>())
+            BreakerController[] all = Resources.FindObjectsOfTypeAll<BreakerController>();
+            foreach (BreakerController b in all)
             {
                 if (b == null) continue;
-                if (clipPowerOff == null && fOff != null) clipPowerOff = fOff.GetValue(b) as AudioClip;
-                if (clipPowerOn == null && fOn != null) clipPowerOn = fOn.GetValue(b) as AudioClip;
-                if (clipPowerOff != null && clipPowerOn != null) break;
+                if (clipPowerOff == null && fOff != null) clipPowerOff = ClipOf(fOff.GetValue(b));
+                if (clipMotorStop == null && fMotor != null) clipMotorStop = ClipOf(fMotor.GetValue(b));
+                if (clipPowerOn == null && fOn != null) clipPowerOn = ClipOf(fOn.GetValue(b));
+                if (clipPowerOff != null && clipPowerOn != null && clipMotorStop != null) break;
+            }
+            if (!loggedClipLookup)
+            {
+                loggedClipLookup = true;
+                MyPlugin.Log.LogInfo($"[Ringo] Breaker sounds: controllers={all.Length}, off={(clipPowerOff != null)}, motorStop={(clipMotorStop != null)}, on={(clipPowerOn != null)}");
             }
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Breaker sounds lookup failed: " + ex.Message); }
     }
+    static bool loggedClipLookup;
 
     void PlaySfx(AudioClip clip)
     {
-        if (clip == null) { MyPlugin.Log.LogWarning("[Ringo] Breaker sound not found."); return; }
+        if (clip == null) return;
         if (sfx == null)
         {
             sfx = gameObject.AddComponent<AudioSource>();
@@ -519,7 +540,8 @@ public class RingoDirector : MonoBehaviour
         }
         GrayOutMachineRooms();
         CacheClips();
-        PlaySfx(clipPowerOff); // メンテナンスの停電と同じ「電源が落ちる音」
+        PlaySfx(clipMotorStop);  // メンテナンスの停電と同じ「モーターが止まる音」
+        PlaySfx(clipPowerOff);   // ＋「電源が落ちる環境音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total);
         if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵はムーンストーンのアイコン）で表示
