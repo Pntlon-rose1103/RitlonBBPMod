@@ -53,6 +53,12 @@ public class MyPlugin : BaseUnityPlugin
             LogAllItemFlags();
     }
 
+    static void TryInstall(string name, System.Action a)
+    {
+        try { a(); }
+        catch (System.Exception ex) { Log.LogError($"[Install] {name} failed: {ex.GetType().Name}: {ex.Message}"); }
+    }
+
     void Awake()
     {
         Instance = this;
@@ -62,14 +68,15 @@ public class MyPlugin : BaseUnityPlugin
         catch (System.Exception ex) { Log.LogError($"PatchAll failed: {ex.GetType().Name}: {ex.Message}"); }
 
         // ---- Level Studio 連携（Loader / Editor が入っている場合だけ有効になる） ----
-        StudioLink.Init(harmony);
+        TryInstall("StudioLink", () => StudioLink.Init(harmony));
 
         // ---- Extreme モード（Hide-and-Seek 拡張モード）のパッチ登録 ----
-        ExtremeMode.Install(harmony);
-        LoungeGirl.Install(harmony);
-        ITM_Waterbottle.Install(harmony);
-        RingoDirector.Install(harmony);
-        FilledMapCarryOver.Install(harmony);
+        // どれか1つが例外を出しても Awake が中断されて文言パッチ（下）が入らなくならないよう、個別に保護する
+        TryInstall("ExtremeMode", () => ExtremeMode.Install(harmony));
+        TryInstall("LoungeGirl", () => LoungeGirl.Install(harmony));
+        TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
+        TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
+        TryInstall("FilledMapCarryOver", () => FilledMapCarryOver.Install(harmony));
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
         // 属性ベース([HarmonyPatch])のPatchAll()自動検出では、このメソッドに対して
