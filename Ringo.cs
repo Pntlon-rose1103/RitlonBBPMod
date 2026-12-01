@@ -417,24 +417,27 @@ public class RingoDirector : MonoBehaviour
         Pickup template = ITM_PartyHat.GetPickupTemplate();
         if (template == null || ITM_Moonstone.Obj == null) { MyPlugin.Log.LogWarning("[Ringo] Cannot spawn Moonstones."); return; }
 
-        var rooms = ec.rooms.Where(r => r != null &&
-            (r.category == RoomCategory.Hall || r.category == RoomCategory.Class ||
-             r.category == RoomCategory.Faculty || r.category == RoomCategory.Office)).ToList();
-        if (rooms.Count == 0) return;
+        // ミステリールーム以外の全部屋・廊下から、セルを持つ部屋だけを候補にする
+        // 全セルから一様ランダム（広い廊下が不利にならないよう、部屋ではなくセル単位で抽選）
+        var all = new List<KeyValuePair<RoomController, Cell>>();
+        foreach (RoomController r in ec.rooms)
+        {
+            if (r == null || r.category == RoomCategory.Mystery) continue;
+            foreach (Cell c in r.AllEntitySafeCellsNoGarbage())
+                if (c != null) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
+        }
+        if (all.Count == 0) return;
 
         var used = new HashSet<RoomController>();
-        for (int i = 0; i < count; i++)
+        int attempts = 0;
+        for (int i = 0; i < count && attempts < 200; )
         {
-            RoomController rc = null;
-            for (int t = 0; t < 10; t++)
-            {
-                rc = rooms[Random.Range(0, rooms.Count)];
-                if (!used.Contains(rc) || used.Count >= rooms.Count) break;
-            }
-            used.Add(rc);
-            var cells = rc.AllEntitySafeCellsNoGarbage().ToList();
-            if (cells.Count == 0) { i--; if (used.Count > rooms.Count * 3) break; continue; }
-            Vector3 p = cells[Random.Range(0, cells.Count)].FloorWorldPosition;
+            attempts++;
+            var pick = all[Random.Range(0, all.Count)];
+            if (used.Contains(pick.Key) && attempts < 100) continue; // なるべく別の部屋へ
+            used.Add(pick.Key);
+            i++;
+            Vector3 p = pick.Value.FloorWorldPosition;
             p.y = 5f;
 
             Pickup pk = Instantiate(template, p, Quaternion.identity);
