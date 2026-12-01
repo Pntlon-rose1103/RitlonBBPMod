@@ -44,8 +44,18 @@ public class Ringo : NPC, IClickable<int>
     }
 
     // 接触：停電を起こして逃走開始
+    public bool IsSquished
+    {
+        get
+        {
+            Entity ent = GetComponent<Entity>();
+            return ent != null && ent.Squished;
+        }
+    }
+
     public void OnTouch()
     {
+        if (IsSquished) return;               // 潰れている間は停電させない
         if (RingoDirector.BlackoutActive) return;
         RingoDirector dir = RingoDirector.Get(ec);
         dir.Begin(this);

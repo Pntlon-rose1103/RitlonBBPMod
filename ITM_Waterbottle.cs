@@ -8,9 +8,9 @@ using UnityEngine;
 // =====================================================================
 // Waterbottle
 //   グラップリングフックと同じ「残量つき」アイテム（名前に (n) が付く）。
-//   - 使用（クリック先で機能が分かれる）:
-//       炎を直接クリック → その炎を消火（0.3消費） / 燃えているエレベーターを直接クリック → 消火（1.0消費）
-//       どちらでもない → スタミナを最大値の30%回復（1.0消費・消火しない）
+//   - 右クリック（アイテム使用）: 飲んでスタミナを最大値の30%回復（1.0消費）
+//   - 左クリック（Interact）: 炎／燃えているエレベーターにカーソルを合わせて消火
+//       炎 0.3消費 / 燃えているエレベーター 1.0消費（スタミナ回復なし）
 //       （エレベーターの炎は ElevatorFireGuard が消火を検知して元の状態に戻す）
 //   - 水飲み場(WaterFountain)をクリックすると、持っているボトルが 0.1 ずつチャージされる（上限 2.0）。
 //   - 休憩ラウンジ(Pitstop)に来た時、プレイヤーがボトルを1本も持っていなければ
@@ -37,12 +37,9 @@ public class ITM_Waterbottle : Item
     static readonly ItemObject[] Variants = new ItemObject[MAX_CHARGES + 1];
     static Items waterbottleType;
 
-    // ---------------- 使用 ----------------
-    // 機能は「クリック先」で分かれる（スタミナ回復と消火は別々）:
-    //   ・炎を直接クリック            : その炎を消火（0.3消費・スタミナ回復なし）
-    //   ・燃えているエレベーターを直接クリック: エレベーターの炎を消火（1.0消費・スタミナ回復なし）
-    //   ・それ以外をクリック           : スタミナ回復のみ（1.0消費・消火しない）
-    // 残量が必要コストに足りない時は何も起きず、消費もしない。
+    // ---------------- 使用（右クリック＝アイテム使用）: 飲んでスタミナ回復だけ ----------------
+    // 消火は左クリック（Interact）側 → ExtinguishClickPostfix。
+    // 残量がコストに足りない時は何も起きず、消費もしない。
     public override bool Use(PlayerManager pm)
     {
         ItemManager itm = pm.itm;
@@ -52,16 +49,53 @@ public class ITM_Waterbottle : Item
 
         if (charges < 0) return false;
 
-        FireWall target = FindClickedFire(pm);
-        int cost;
-        if (target != null)
+        int cost = STAMINA_COST;
+        if (charges < cost)
         {
+            MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water ({charges / 10f:0.0} < 1.0) — refill at a water fountain.");
+            return false;
+        }
+        if (pm.plm != null)
+            pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
+        MyPlugin.Log.LogInfo("[Waterbottle] Restored stamina.");
+
+        PlaySip();
+        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - cost) / 10f:0.0}).");
+
+        // 残量を減らす（スロットを差し替え。アイテム自体は消費しない）
+        itm.SetItem(Variants[charges - cost], slot);
+        return false;
+    }
+
+    // ---------------- 消火（左クリック＝Interact）----------------
+    // Waterbottle を選択中に、炎／燃えているエレベーターへカーソルを合わせて左クリックすると消火する。
+    //   炎: 0.3消費 / 燃えているエレベーター: 1.0消費（スタミナ回復なし）。残量不足なら何も起きない。
+    static FieldInfo fiClickPm = AccessTools.Field(typeof(PlayerClick), "pm");
+
+    public static void ExtinguishClickPostfix(PlayerClick __instance)
+    {
+        try
+        {
+            if (Time.timeScale == 0f) return;
+            if (!Singleton<InputManager>.Instance.GetDigitalInput("Interact", true)) return;
+            PlayerManager pm = fiClickPm != null ? fiClickPm.GetValue(__instance) as PlayerManager : null;
+            if (pm == null || pm.itm == null || pm.itm.items == null) return;
+
+            ItemManager itm = pm.itm;
+            int slot = itm.selectedItem;
+            if (slot < 0 || slot >= itm.items.Length) return;
+            int charges = GetCharges(itm.items[slot]);
+            if (charges < 0) return; // Waterbottle を持っていない
+
+            FireWall target = FindClickedFire(pm);
+            if (target == null) return;
+
             ElevatorFireGuard guard = FindElevatorGuard(target);
-            cost = guard != null ? ELEVATOR_COST : FIRE_COST;
+            int cost = guard != null ? ELEVATOR_COST : FIRE_COST;
             if (charges < cost)
             {
                 MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water to extinguish ({charges / 10f:0.0} < {cost / 10f:0.0}).");
-                return false;
+                return;
             }
             if (guard != null)
             {
@@ -74,26 +108,11 @@ public class ITM_Waterbottle : Item
                 target.Extinguish();
                 MyPlugin.Log.LogInfo("[Waterbottle] Extinguished a fire.");
             }
-        }
-        else
-        {
-            cost = STAMINA_COST;
-            if (charges < cost)
-            {
-                MyPlugin.Log.LogInfo($"[Waterbottle] Not enough water ({charges / 10f:0.0} < 1.0) — refill at a water fountain.");
-                return false;
-            }
-            if (pm.plm != null)
-                pm.plm.AddStamina(pm.plm.StaminaMax * STAMINA_RATIO, true);
-            MyPlugin.Log.LogInfo("[Waterbottle] Restored stamina.");
-        }
 
-        PlaySip();
-        MyPlugin.Log.LogInfo($"[Waterbottle] Used ({charges / 10f:0.0} -> {(charges - cost) / 10f:0.0}).");
-
-        // 残量を減らす（スロットを差し替え。アイテム自体は消費しない）
-        itm.SetItem(Variants[charges - cost], slot);
-        return false;
+            PlaySip();
+            itm.SetItem(Variants[charges - cost], slot);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Extinguish click failed: " + ex.Message); }
     }
 
     // 視線の先（クリック位置）にある炎を探す。炎にはコライダーが無いので、
@@ -284,6 +303,11 @@ public class ITM_Waterbottle : Item
         if (fountain != null)
             harmony.Patch(fountain, postfix: new HarmonyMethod(typeof(ITM_Waterbottle), nameof(FountainPostfix)));
         else MyPlugin.Log.LogWarning("[Waterbottle] WaterFountain.Clicked not found");
+
+        MethodInfo click = AccessTools.Method(typeof(PlayerClick), "Update");
+        if (click != null)
+            harmony.Patch(click, postfix: new HarmonyMethod(typeof(ITM_Waterbottle), nameof(ExtinguishClickPostfix)));
+        else MyPlugin.Log.LogWarning("[Waterbottle] PlayerClick.Update not found");
 
         MethodInfo pit = AccessTools.Method(typeof(PitstopGameManager), "BeginPlay");
         if (pit != null)
