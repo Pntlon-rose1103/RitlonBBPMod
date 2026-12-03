@@ -457,6 +457,7 @@ public class RingoDirector : MonoBehaviour
     PlayerManager player;
     bool restoring;
     static Sprite mapSprite;
+    static Sprite ringoArrowSprite;
 
     // ---- 効果音: メンテナンス（BreakerController）の電源断／電源復旧の音を借りる ----
     static AudioClip clipPowerOff, clipPowerOn;
@@ -550,7 +551,7 @@ public class RingoDirector : MonoBehaviour
         PlaySfx(clipPowerOff);   // ＋「電源が落ちる環境音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
         SpawnStones(total, true);
-        if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵はムーンストーンのアイコン）で表示
+        if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵は Ringo 専用の RingoArrow.png）で表示
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
     }
 
@@ -821,8 +822,21 @@ public class RingoDirector : MonoBehaviour
             List<MapIcon> arrows = AccessTools.Field(typeof(Map), "arrows").GetValue(ec.map) as List<MapIcon>;
             if (arrows == null || arrows.Count == 0) return null;
             MapIcon icon = arrows[arrows.Count - 1];
-            EnsureMapSprite(icon);
-            if (mapSprite != null && icon != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = mapSprite;
+            // Ringo 専用の矢印（RingoArrow.png）。無ければ MoonStoneArrow.png で代用
+            if (ringoArrowSprite == null)
+            {
+                Texture2D tex = SpriteHelper.LoadTexture("RingoArrow.png");
+                if (tex != null)
+                {
+                    tex.filterMode = FilterMode.Point;
+                    float ppu = (icon != null && icon.spriteRenderer != null && icon.spriteRenderer.sprite != null) ? icon.spriteRenderer.sprite.pixelsPerUnit : 16f;
+                    ringoArrowSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu);
+                }
+                else MyPlugin.Log.LogWarning("[Ringo] RingoArrow.png not found. Using MoonStoneArrow.png.");
+            }
+            if (ringoArrowSprite == null) { EnsureMapSprite(icon); }
+            Sprite s = ringoArrowSprite != null ? ringoArrowSprite : mapSprite;
+            if (s != null && icon != null && icon.spriteRenderer != null) icon.spriteRenderer.sprite = s;
             return icon;
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Map arrow failed: " + ex.Message); return null; }
