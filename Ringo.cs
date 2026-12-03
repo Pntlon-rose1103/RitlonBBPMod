@@ -439,6 +439,8 @@ public class RingoDirector : MonoBehaviour
     public int Delivered;               // Ringo に渡した Moonstone の数
 
     const float SLOW_PER_STONE = 0.15f;
+    const float SHIFT_STEP = 0.5f;      // 重なっていた時にずらす量（x・z とも）
+    const int SHIFT_STEPS = 20;         // 最大でずらす回数
     const float STONE_CLEARANCE = 3f;   // Moonstone の生成位置の周囲に、この半径内にコライダーがあれば別の場所を選ぶ
 
     EnvironmentController ec;
@@ -714,7 +716,21 @@ public class RingoDirector : MonoBehaviour
             Vector3 p = pick.Value.FloorWorldPosition;
             p.y = 5f;
             // 絵柄そろえのバルーンなど、他のオブジェクトと同じ位置には出さない（重なると、クリックがそちらに奪われて取れなくなる）
-            if (attempts < 150 && Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) continue;
+            // 重なっていたら、x・z をそれぞれ +0.5 ずつずらして、空くまで繰り返す。空かなければ別のセルを選び直す
+            if (Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore))
+            {
+                bool freed = false;
+                for (int s = 1; s <= SHIFT_STEPS; s++)
+                {
+                    p.x += SHIFT_STEP; p.z += SHIFT_STEP;
+                    if (!Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) { freed = true; break; }
+                }
+                if (!freed)
+                {
+                    if (attempts < 150) continue;
+                    p = pick.Value.FloorWorldPosition; p.y = 5f; // 最後まで空かなければ、元の位置のまま生成
+                }
+            }
             used.Add(pick.Key);
             i++;
 
