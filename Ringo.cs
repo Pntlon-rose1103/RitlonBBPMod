@@ -439,8 +439,8 @@ public class RingoDirector : MonoBehaviour
     public int Delivered;               // Ringo に渡した Moonstone の数
 
     const float SLOW_PER_STONE = 0.15f;
-    const float SHIFT_STEP = 0.5f;      // 重なっていた時にずらす量（x・z とも）
-    const int SHIFT_STEPS = 20;         // 最大でずらす回数
+    const float SHIFT_STEP = 0.5f;      // 重なっていた時に、x と z を交互にずらす量
+    const int SHIFT_STEPS = 40;         // 最大でずらす回数（x・z 合わせて。各軸で最大 10）
     const float STONE_CLEARANCE = 3f;   // Moonstone の生成位置の周囲に、この半径内にコライダーがあれば別の場所を選ぶ
 
     EnvironmentController ec;
@@ -716,13 +716,13 @@ public class RingoDirector : MonoBehaviour
             Vector3 p = pick.Value.FloorWorldPosition;
             p.y = 5f;
             // 絵柄そろえのバルーンなど、他のオブジェクトと同じ位置には出さない（重なると、クリックがそちらに奪われて取れなくなる）
-            // 重なっていたら、x・z をそれぞれ +0.5 ずつずらして、空くまで繰り返す。空かなければ別のセルを選び直す
+            // 重なっていたら、x +0.5 → チェック → z +0.5 → チェック … と交互にずらして、空くまで繰り返す。空かなければ別のセルを選び直す
             if (Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore))
             {
                 bool freed = false;
                 for (int s = 1; s <= SHIFT_STEPS; s++)
                 {
-                    p.x += SHIFT_STEP; p.z += SHIFT_STEP;
+                    if (s % 2 == 1) p.x += SHIFT_STEP; else p.z += SHIFT_STEP; // x → z → x → … と交互に 1 ステップずつずらしてチェック
                     // ずらした先が、同じ部屋のセルでなければ（壁の向こう・マップの外など）そこで打ち切る
                     Cell shifted = ec.CellFromPosition(p);
                     if (shifted == null || shifted.room != pick.Key) break;
