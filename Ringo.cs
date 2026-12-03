@@ -441,6 +441,7 @@ public class RingoDirector : MonoBehaviour
     const float SLOW_PER_STONE = 0.15f;
     const float SHIFT_STEP = 0.5f;      // 重なっていた時に、x と z を交互にずらす量
     const int SHIFT_STEPS = 40;         // 最大でずらす回数（x・z 合わせて。各軸で最大 10）
+    const float ITEM_CLEARANCE = 3f;    // 他のアイテムとの最小距離（水平方向）
     const float STONE_CLEARANCE = 3f;   // Moonstone の生成位置の周囲に、この半径内にコライダーがあれば別の場所を選ぶ
 
     EnvironmentController ec;
@@ -706,6 +707,11 @@ public class RingoDirector : MonoBehaviour
         }
         if (all.Count == 0) return;
 
+        // 既にフロアにあるアイテム（Moonstone 同士も含む）。トリガーのコライダーは Physics の判定で無視されるので、距離で別に見る
+        var pickups = new List<Pickup>();
+        foreach (Pickup other in Object.FindObjectsOfType<Pickup>())
+            if (other != null && other.gameObject.activeInHierarchy) pickups.Add(other);
+
         var used = new HashSet<RoomController>();
         int attempts = 0;
         for (int i = 0; i < count && attempts < 200; )
@@ -717,7 +723,7 @@ public class RingoDirector : MonoBehaviour
             p.y = 5f;
             // 絵柄そろえのバルーンなど、他のオブジェクトと同じ位置には出さない（重なると、クリックがそちらに奪われて取れなくなる）
             // 重なっていたら、x +0.5 → チェック → z +0.5 → チェック … と交互にずらして、空くまで繰り返す。空かなければ別のセルを選び直す
-            if (Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore))
+            if (IsBlocked(p, pickups))
             {
                 bool freed = false;
                 for (int s = 1; s <= SHIFT_STEPS; s++)
@@ -726,7 +732,7 @@ public class RingoDirector : MonoBehaviour
                     // ずらした先が、同じ部屋のセルでなければ（壁の向こう・マップの外など）そこで打ち切る
                     Cell shifted = ec.CellFromPosition(p);
                     if (shifted == null || shifted.room != pick.Key) break;
-                    if (!Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) { freed = true; break; }
+                    if (!IsBlocked(p, pickups)) { freed = true; break; }
                 }
                 if (!freed)
                 {
@@ -744,9 +750,23 @@ public class RingoDirector : MonoBehaviour
             if (pk.itemSprite != null) pk.itemSprite.sprite = ITM_Moonstone.Obj.itemSpriteLarge;
             pk.gameObject.name = "Item_Moonstone";
             stones.Add(pk);
+            pickups.Add(pk);
             MapIcon mi = AddMapIcon(pk.transform);
             if (mi != null) icons.Add(mi);
         }
+    }
+
+    // 他のオブジェクトやアイテムと重なる位置か
+    static bool IsBlocked(Vector3 p, List<Pickup> pickups)
+    {
+        if (Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) return true;
+        foreach (Pickup o in pickups)
+        {
+            if (o == null || !o.gameObject.activeInHierarchy) continue;
+            Vector3 d = o.transform.position - p; d.y = 0f;
+            if (d.sqrMagnitude < ITEM_CLEARANCE * ITEM_CLEARANCE) return true;
+        }
+        return false;
     }
 
     MapIcon AddMapIcon(Transform target)
