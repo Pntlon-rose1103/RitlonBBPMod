@@ -441,7 +441,6 @@ public class RingoDirector : MonoBehaviour
     const float SLOW_PER_STONE = 0.15f;
     const float SHIFT_STEP = 0.5f;      // 重なっていた時に、x と z を交互にずらす量
     const int SHIFT_STEPS = 40;         // 最大でずらす回数（x・z 合わせて。各軸で最大 10）
-    const float HALL_CHANCE = 0.1f;     // 廊下に生成される確率（2個目以降）
     const float ITEM_CLEARANCE = 3f;    // 他のアイテムとの最小距離（水平方向）
     const float STONE_CLEARANCE = 3f;   // Moonstone の生成位置の周囲に、この半径内にコライダーがあれば別の場所を選ぶ
 
@@ -550,7 +549,7 @@ public class RingoDirector : MonoBehaviour
         PlaySfx(clipMotorStop);  // メンテナンスの停電と同じ「モーターが止まる音」
         PlaySfx(clipPowerOff);   // ＋「電源が落ちる環境音」
         total = (owner != null && owner.FixedStones > 0) ? owner.FixedStones : StoneCountForFloor();
-        SpawnStones(total, true);
+        SpawnStones(total);
         if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵は Ringo 専用の RingoArrow.png）で表示
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
     }
@@ -693,7 +692,7 @@ public class RingoDirector : MonoBehaviour
     }
 
     // ---- Moonstone をフロアに生成（マップに矢印アイコン） ----
-    void SpawnStones(int count, bool guaranteeRoom = false)
+    void SpawnStones(int count)
     {
         Pickup template = ITM_PartyHat.GetPickupTemplate();
         if (template == null || ITM_Moonstone.Obj == null) { MyPlugin.Log.LogWarning("[Ringo] Cannot spawn Moonstones."); return; }
@@ -708,8 +707,6 @@ public class RingoDirector : MonoBehaviour
                 if (c != null) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
         }
         if (all.Count == 0) return;
-        var halls = all.FindAll(kv => kv.Key.category == RoomCategory.Hall);
-        var rooms = all.FindAll(kv => kv.Key.category != RoomCategory.Hall);
 
         // 既にフロアにあるアイテム（Moonstone 同士も含む）。トリガーのコライダーは Physics の判定で無視されるので、距離で別に見る
         var pickups = new List<Pickup>();
@@ -721,11 +718,7 @@ public class RingoDirector : MonoBehaviour
         for (int i = 0; i < count && attempts < 200; )
         {
             attempts++;
-            // 廊下以外の部屋を基本にする。廊下は低確率（HALL_CHANCE）だけ。最初の 1 個は必ず廊下以外の部屋（救済生成では不問）
-            bool wantHall = !(guaranteeRoom && i == 0) && Random.value < HALL_CHANCE;
-            var pool = wantHall ? halls : rooms;
-            if (pool.Count == 0) pool = all;
-            var pick = pool[Random.Range(0, pool.Count)];
+            var pick = all[Random.Range(0, all.Count)];
             if (used.Contains(pick.Key) && attempts < 100) continue; // なるべく別の部屋へ
             Vector3 p = pick.Value.FloorWorldPosition;
             p.y = 5f;
