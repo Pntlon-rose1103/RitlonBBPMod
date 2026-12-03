@@ -439,6 +439,7 @@ public class RingoDirector : MonoBehaviour
     public int Delivered;               // Ringo に渡した Moonstone の数
 
     const float SLOW_PER_STONE = 0.15f;
+    const float STONE_CLEARANCE = 3f;   // Moonstone の生成位置の周囲に、この半径内にコライダーがあれば別の場所を選ぶ
 
     EnvironmentController ec;
     bool blackout;
@@ -710,10 +711,12 @@ public class RingoDirector : MonoBehaviour
             attempts++;
             var pick = all[Random.Range(0, all.Count)];
             if (used.Contains(pick.Key) && attempts < 100) continue; // なるべく別の部屋へ
-            used.Add(pick.Key);
-            i++;
             Vector3 p = pick.Value.FloorWorldPosition;
             p.y = 5f;
+            // 絵柄そろえのバルーンなど、他のオブジェクトと同じ位置には出さない（重なると、クリックがそちらに奪われて取れなくなる）
+            if (attempts < 150 && Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) continue;
+            used.Add(pick.Key);
+            i++;
 
             Pickup pk = Instantiate(template, p, Quaternion.identity);
             pk.item = ITM_Moonstone.Obj;
