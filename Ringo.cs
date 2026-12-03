@@ -723,6 +723,9 @@ public class RingoDirector : MonoBehaviour
                 for (int s = 1; s <= SHIFT_STEPS; s++)
                 {
                     p.x += SHIFT_STEP; p.z += SHIFT_STEP;
+                    // ずらした先が、同じ部屋のセルでなければ（壁の向こう・マップの外など）そこで打ち切る
+                    Cell shifted = ec.CellFromPosition(p);
+                    if (shifted == null || shifted.room != pick.Key) break;
                     if (!Physics.CheckSphere(p, STONE_CLEARANCE, ~0, QueryTriggerInteraction.Ignore)) { freed = true; break; }
                 }
                 if (!freed)
