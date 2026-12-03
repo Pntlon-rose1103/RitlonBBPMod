@@ -114,6 +114,12 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SpriteHelper.cs" />
   </ItemGroup>
+  <!-- textures フォルダの画像・音声を DLL に埋め込む（フォルダに同名ファイルがあればそちらが優先される） -->
+  <ItemGroup>
+    <EmbeddedResource Include="textures\*.png;textures\*.wav">
+      <LogicalName>textures/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <ItemGroup>
     <Content Include="LumS.ico" />
   </ItemGroup>

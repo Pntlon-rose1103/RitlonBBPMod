@@ -4,16 +4,50 @@ using UnityEngine;
 
 public static class SpriteHelper
 {
+    // 画像・音声の読み込み口。フォルダ（plugins/RitlonBBPMod/textures）に置いたファイルを優先し、無ければ DLL に埋め込んだものを使う
+    public static byte[] ReadAsset(string fileName)
+    {
+        try
+        {
+            string path = Path.Combine(Paths.PluginPath, "RitlonBBPMod", "textures", fileName);
+            if (File.Exists(path)) return File.ReadAllBytes(path);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning($"Asset folder read failed ({fileName}): {ex.Message}"); }
+
+        System.Reflection.Assembly asm = typeof(SpriteHelper).Assembly;
+        string wanted = "textures/" + fileName;
+        string found = null;
+        foreach (string n in asm.GetManifestResourceNames())
+        {
+            if (n == wanted) { found = n; break; }
+            if (found == null && string.Equals(n, wanted, System.StringComparison.OrdinalIgnoreCase)) found = n;
+        }
+        if (found == null) return null;
+        using (Stream s = asm.GetManifestResourceStream(found))
+        {
+            if (s == null) return null;
+            byte[] buf = new byte[s.Length];
+            int read = 0;
+            while (read < buf.Length)
+            {
+                int r = s.Read(buf, read, buf.Length - read);
+                if (r <= 0) break;
+                read += r;
+            }
+            return buf;
+        }
+    }
+
     // WAVファイルからSoundObjectを生成
     public static SoundObject LoadSound(string fileName, string soundName = null, string subtitleText = null, Color subtitleColor = default)
     {
-        string path = Path.Combine(Paths.PluginPath, "RitlonBBPMod", "textures", fileName);
-        if (!File.Exists(path))
+        byte[] wav = ReadAsset(fileName);
+        if (wav == null)
         {
-            MyPlugin.Log.LogError($"Sound not found: {path}");
+            MyPlugin.Log.LogError($"Sound not found (folder or embedded): {fileName}");
             return null;
         }
-        AudioClip clip = LoadWav(path, soundName ?? fileName);
+        AudioClip clip = LoadWav(wav, soundName ?? fileName);
         if (clip == null)
         {
             MyPlugin.Log.LogError($"Failed to parse WAV: {fileName}");
@@ -41,9 +75,9 @@ public static class SpriteHelper
         return so;
     }
 
-    private static AudioClip LoadWav(string path, string name)
+    private static AudioClip LoadWav(byte[] data, string name)
     {
-        byte[] data = File.ReadAllBytes(path);
+        string path = name;
         if (data.Length < 44)
         {
             MyPlugin.Log.LogError($"WAV too short: {path}");
@@ -159,14 +193,12 @@ public static class SpriteHelper
 
     public static Sprite LoadSprite(string fileName)
     {
-        string path = System.IO.Path.Combine(
-            Paths.PluginPath, "RitlonBBPMod", "textures", fileName);
-        if (!System.IO.File.Exists(path))
+        byte[] data = ReadAsset(fileName);
+        if (data == null)
         {
-            MyPlugin.Log.LogError($"Texture not found: {path}");
+            MyPlugin.Log.LogError($"Texture not found (folder or embedded): {fileName}");
             return null;
         }
-        byte[] data = System.IO.File.ReadAllBytes(path);
         Texture2D tex = new Texture2D(2, 2);
         tex.LoadImage(data);
         tex.filterMode = FilterMode.Point;
@@ -177,14 +209,12 @@ public static class SpriteHelper
 
     public static Texture2D LoadTexture(string fileName)
     {
-        string path = System.IO.Path.Combine(
-            Paths.PluginPath, "RitlonBBPMod", "textures", fileName);
-        if (!System.IO.File.Exists(path))
+        byte[] data = ReadAsset(fileName);
+        if (data == null)
         {
-            MyPlugin.Log.LogError($"Texture not found: {path}");
+            MyPlugin.Log.LogError($"Texture not found (folder or embedded): {fileName}");
             return null;
         }
-        byte[] data = System.IO.File.ReadAllBytes(path);
         Texture2D tex = new Texture2D(2, 2);
         tex.LoadImage(data);
         tex.filterMode = FilterMode.Point;

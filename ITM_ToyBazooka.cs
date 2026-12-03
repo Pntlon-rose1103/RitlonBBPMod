@@ -128,16 +128,14 @@ public class ToyBazookaProjectile : MonoBehaviour, IEntityTrigger
     {
         if (SquishSound != null) yield break;
 
-        string path = System.IO.Path.Combine(
-            Paths.PluginPath, "RitlonBBPMod", "textures", "BalderCrush.wav");
-
-        if (!System.IO.File.Exists(path))
+        byte[] wav = SpriteHelper.ReadAsset("BalderCrush.wav");
+        if (wav == null)
         {
-            MyPlugin.Log.LogError($"BalderCrush.wav not found: {path}");
+            MyPlugin.Log.LogError("BalderCrush.wav not found (folder or embedded)");
             yield break;
         }
 
-        AudioClip clip = LoadWav(path);
+        AudioClip clip = LoadWav(wav);
         if (clip == null)
         {
             MyPlugin.Log.LogError("Failed to parse BalderCrush.wav");
@@ -153,9 +151,8 @@ public class ToyBazookaProjectile : MonoBehaviour, IEntityTrigger
         yield break;
     }
 
-    private static AudioClip LoadWav(string path)
+    private static AudioClip LoadWav(byte[] data)
     {
-        byte[] data = System.IO.File.ReadAllBytes(path);
 
         int channels = System.BitConverter.ToInt16(data, 22);
         int sampleRate = System.BitConverter.ToInt32(data, 24);
