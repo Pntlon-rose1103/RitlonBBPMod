@@ -5,6 +5,7 @@ using UnityEngine;
 public static class SpriteHelper
 {
     // 画像・音声の読み込み口。フォルダ（plugins/RitlonBBPMod/textures）に置いたファイルを優先し、無ければ DLL に埋め込んだものを使う
+    static bool loggedResources;
     public static byte[] ReadAsset(string fileName)
     {
         try
@@ -17,12 +18,27 @@ public static class SpriteHelper
         System.Reflection.Assembly asm = typeof(SpriteHelper).Assembly;
         string wanted = "textures/" + fileName;
         string found = null;
-        foreach (string n in asm.GetManifestResourceNames())
+        string[] names = asm.GetManifestResourceNames();
+        foreach (string n in names)
         {
             if (n == wanted) { found = n; break; }
             if (found == null && string.Equals(n, wanted, System.StringComparison.OrdinalIgnoreCase)) found = n;
         }
-        if (found == null) return null;
+        // LogicalName が効いていない場合（既定の「名前空間.textures.ファイル名」）にも対応
+        if (found == null)
+        {
+            foreach (string n in names)
+                if (n.EndsWith("." + fileName, System.StringComparison.OrdinalIgnoreCase) || n.EndsWith("/" + fileName, System.StringComparison.OrdinalIgnoreCase)) { found = n; break; }
+        }
+        if (found == null)
+        {
+            if (!loggedResources)
+            {
+                loggedResources = true;
+                MyPlugin.Log.LogWarning($"[Assets] Embedded resources in DLL: {names.Length}" + (names.Length > 0 ? " (e.g. " + names[0] + ")" : " - none embedded. Check that the 'textures' folder exists next to the .csproj and rebuild."));
+            }
+            return null;
+        }
         using (Stream s = asm.GetManifestResourceStream(found))
         {
             if (s == null) return null;
