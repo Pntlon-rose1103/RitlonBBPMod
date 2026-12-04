@@ -3,7 +3,7 @@
 ## v1.1.4
 
 ### 修正
-- Moonstoneが、プレイヤーが入れないイベント用の部屋（カーテンのあるEvent Spawning Room）に生成されて拾えなくなる問題を修正（その部屋には生成しないようにした）。
+- Moonstoneが、プレイヤーが入れないイベント用の部屋（カーテンのあるEvent Spawning RoomとWormhole Room）に生成されて拾えなくなる問題を修正（その部屋には生成しないようにした）。
 
 ### 変更
 - 画像・音声（textures フォルダの内容）をDLLに埋め込み、DLL単体で動くようにした。`plugins/RitlonBBPMod/textures` に同名のファイルを置いた場合は、そちらを優先して読み込む（差し替え・確認用）。
