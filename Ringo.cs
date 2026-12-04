@@ -702,7 +702,7 @@ public class RingoDirector : MonoBehaviour
         var all = new List<KeyValuePair<RoomController, Cell>>();
         foreach (RoomController r in ec.rooms)
         {
-            if (r == null || r.category == RoomCategory.Mystery) continue;
+            if (r == null || r.category == RoomCategory.Mystery || r.category == RoomCategory.EventSpawner) continue;
             foreach (Cell c in r.AllEntitySafeCellsNoGarbage())
                 if (c != null) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
         }
