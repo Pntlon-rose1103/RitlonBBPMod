@@ -702,9 +702,9 @@ public class RingoDirector : MonoBehaviour
         var all = new List<KeyValuePair<RoomController, Cell>>();
         foreach (RoomController r in ec.rooms)
         {
-            if (r == null || r.category == RoomCategory.Mystery || r.category == RoomCategory.EventSpawner || r.category == RoomCategory.Buffer) continue;
+            if (r == null || r.category == RoomCategory.Mystery || r.category == RoomCategory.EventSpawner || IsWormholeRoom(r)) continue;
             foreach (Cell c in r.AllEntitySafeCellsNoGarbage())
-                if (c != null) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
+                if (c != null && !c.offLimits) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
         }
         if (all.Count == 0) return;
 
@@ -755,6 +755,13 @@ public class RingoDirector : MonoBehaviour
             MapIcon mi = AddMapIcon(pk.transform);
             if (mi != null) icons.Add(mi);
         }
+    }
+
+    // ワームホールの部屋か（WormholeRoomFunction を持つ部屋。ノートを集めるまで封鎖され、プレイヤーは入れない）
+    static bool IsWormholeRoom(RoomController r)
+    {
+        try { return r.functionObject != null && r.functionObject.GetComponentInChildren<WormholeRoomFunction>(true) != null; }
+        catch { return false; }
     }
 
     // 他のオブジェクトやアイテムと重なる位置か
