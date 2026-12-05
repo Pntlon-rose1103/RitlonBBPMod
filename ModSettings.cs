@@ -442,8 +442,15 @@ public static class ModSettings
         MyPlugin.Log.LogInfo("[ModSettings] Options pages registered. Preset=" + CurrentPresetName());
     }
 
+    // ---- Hide-and-Seek 開始画面：Play Style を左にずらし、右に難易度ボタン（Easy / Normal / Hard / Custom）を置く ----
     const string DIFF_LABEL_NAME = "RitlonDifficultyLabel";
-    const float DIFF_LABEL_X = 165f; // Play Style の文字（Normal など）からの右への距離
+    const float PS_SHIFT_X = -70f;       // Play Style の文字・矢印を左へずらす量
+    const float DIFF_COL_DX = 205f;      // ずらしたあとの Normal の文字から、難易度の列までの右への距離
+    const float DIFF_BTN_SCALE = 0.45f;  // ボタンの大きさ（Start New Game のボタンを複製して縮小）
+    static readonly string[] DIFF_NAMES = { "Easy", "Normal", "Hard", "Custom" };
+    static readonly float[] DIFF_DY = { 40f, 16f, -4f, -24f, -44f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
+    static readonly List<TMP_Text> diffButtonTexts = new List<TMP_Text>();
+
     static void HideSeekMenuPostfix(HideSeekMenu __instance)
     {
         try
@@ -453,24 +460,122 @@ public static class ModSettings
             TMP_Text ps = src != null ? src.GetComponent<TMP_Text>() : null;
             if (ps == null) { MyPlugin.Log.LogWarning("[ModSettings] playStyleText not found."); return; }
             Transform parent = ps.transform.parent;
-            Transform t = parent != null ? parent.Find(DIFF_LABEL_NAME) : null;
-            TMP_Text label;
-            if (t != null) label = t.GetComponent<TMP_Text>();
-            else
-            {
-                GameObject go = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
-                go.name = DIFF_LABEL_NAME;
-                label = go.GetComponent<TMP_Text>();
-                RectTransform rt = go.GetComponent<RectTransform>();
-                if (rt != null) rt.anchoredPosition = rt.anchoredPosition + new Vector2(DIFF_LABEL_X, 0f);
-                label.fontSize = ps.fontSize * 0.7f;
-                label.enableWordWrapping = false;
-                label.overflowMode = TextOverflowModes.Overflow;
-                label.alignment = TextAlignmentOptions.Center;
-            }
-            if (label != null) label.text = "Difficulty\n" + CurrentPresetName();
+            if (parent == null) return;
+            if (parent.Find(DIFF_LABEL_NAME) == null) BuildDifficultyColumn(__instance, ps, parent);
+            RefreshDifficultyButtons();
         }
-        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty label failed: " + ex.Message); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty UI failed: " + ex); }
+    }
+
+    static void BuildDifficultyColumn(HideSeekMenu menu, TMP_Text ps, Transform parent)
+    {
+        RectTransform psRt = ps.GetComponent<RectTransform>();
+        float psY = psRt.anchoredPosition.y;
+
+        // 1. Play Style の見出し・文字・矢印（Normal の文字と同じ高さか、その少し上にあるもの）を左へずらす
+        int moved = 0;
+        foreach (Transform c in parent)
+        {
+            RectTransform r = c as RectTransform;
+            if (r == null || !c.gameObject.activeSelf) continue;
+            float dy = r.anchoredPosition.y - psY;
+            if (dy > -12f && dy < 45f) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; }
+        }
+        MyPlugin.Log.LogInfo("[ModSettings] Play Style row shifted: " + moved + " object(s).");
+
+        // 2. 見出し「Difficulty」（Play Style の文字を複製）
+        GameObject hg = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
+        hg.name = DIFF_LABEL_NAME;
+        TMP_Text head = hg.GetComponent<TMP_Text>();
+        RectTransform hrt = hg.GetComponent<RectTransform>();
+        hrt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[0]);
+        head.fontSize = ps.fontSize * 0.7f;
+        head.enableWordWrapping = false;
+        head.overflowMode = TextOverflowModes.Overflow;
+        head.alignment = TextAlignmentOptions.Center;
+        head.text = "Difficulty";
+
+        // 3. ボタン（Start New Game のボタンを複製）
+        StandardMenuButton template = FindTemplateButton(menu, parent);
+        diffButtonTexts.Clear();
+        if (template == null) { MyPlugin.Log.LogWarning("[ModSettings] Template button not found; difficulty buttons not added."); return; }
+        FieldInfo fiText = typeof(StandardMenuButton).GetField("text", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        for (int i = 0; i < DIFF_NAMES.Length; i++)
+        {
+            string name = DIFF_NAMES[i];
+            GameObject go = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
+            go.name = "RitlonDiff_" + name;
+            foreach (TextLocalizer tl in go.GetComponentsInChildren<TextLocalizer>(true)) UnityEngine.Object.DestroyImmediate(tl);
+            StandardMenuButton btn = go.GetComponent<StandardMenuButton>();
+            foreach (FieldInfo f in typeof(StandardMenuButton).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                if (f.FieldType == typeof(UnityEvent)) f.SetValue(btn, new UnityEvent());
+            FieldInfo fiTr = typeof(StandardMenuButton).GetField("transitionOnPress", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (fiTr != null && fiTr.FieldType == typeof(bool)) fiTr.SetValue(btn, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = psRt.anchorMin; rt.anchorMax = psRt.anchorMax; rt.pivot = psRt.pivot;
+            rt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[i + 1]);
+            rt.localScale = rt.localScale * DIFF_BTN_SCALE;
+            TMP_Text tmp = fiText != null ? fiText.GetValue(btn) as TMP_Text : go.GetComponentInChildren<TMP_Text>(true);
+            if (tmp == null) tmp = go.GetComponentInChildren<TMP_Text>(true);
+            if (tmp != null) { tmp.enableWordWrapping = false; tmp.overflowMode = TextOverflowModes.Overflow; tmp.alignment = TextAlignmentOptions.Center; tmp.text = name; diffButtonTexts.Add(tmp); }
+            else diffButtonTexts.Add(null);
+            string captured = name;
+            btn.OnPress.AddListener(() => OnDifficultyButton(captured, menu));
+            go.SetActive(true);
+        }
+    }
+
+    static StandardMenuButton FindTemplateButton(HideSeekMenu menu, Transform parent)
+    {
+        FieldInfo fi = AccessTools.Field(typeof(HideSeekMenu), "mainNew");
+        object o = fi != null ? fi.GetValue(menu) : null;
+        Component c = o as Component;
+        StandardMenuButton b = c != null ? c.GetComponentInChildren<StandardMenuButton>(true) : null;
+        if (b == null) b = parent.GetComponentInChildren<StandardMenuButton>(true);
+        return b;
+    }
+
+    static void OnDifficultyButton(string name, HideSeekMenu menu)
+    {
+        try
+        {
+            if (name == "Custom") { OpenOptionsScreen(menu); return; }
+            ModPreset p = name == "Easy" ? ModPreset.Easy : (name == "Hard" ? ModPreset.Hard : ModPreset.Normal);
+            ApplyPreset(p);
+            RefreshDifficultyButtons();
+            MyPlugin.Log.LogInfo("[ModSettings] Difficulty set from Hide-and-Seek screen: " + name);
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty button failed: " + ex.Message); }
+    }
+
+    // 現在の難易度のボタンを「[Hard]」のように括弧つきにする
+    static void RefreshDifficultyButtons()
+    {
+        string cur = CurrentPresetName();
+        for (int i = 0; i < diffButtonTexts.Count && i < DIFF_NAMES.Length; i++)
+        {
+            TMP_Text t = diffButtonTexts[i];
+            if (t == null) continue;
+            t.text = DIFF_NAMES[i] == cur ? "[" + DIFF_NAMES[i] + "]" : DIFF_NAMES[i];
+        }
+    }
+
+    // Custom：メインメニューの OPTIONS ボタンを押したのと同じ動作をする（この画面は閉じる）
+    static void OpenOptionsScreen(HideSeekMenu menu)
+    {
+        StandardMenuButton opt = null;
+        foreach (StandardMenuButton b in Resources.FindObjectsOfTypeAll<StandardMenuButton>())
+        {
+            if (b == null || !b.gameObject.scene.IsValid()) continue;
+            string n = b.gameObject.name ?? "";
+            TextLocalizer tl = b.GetComponentInChildren<TextLocalizer>(true);
+            string key = tl != null ? tl.key : "";
+            if (n.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0 || (key != null && key.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0)) { opt = b; break; }
+        }
+        if (opt == null) { MyPlugin.Log.LogWarning("[ModSettings] Options button not found."); return; }
+        menu.gameObject.SetActive(false);
+        opt.OnPress.Invoke();
+        MyPlugin.Log.LogInfo("[ModSettings] Opened OPTIONS from Hide-and-Seek screen via '" + opt.gameObject.name + "'.");
     }
 
     static void LockPrefix() { SyncLock(); }
