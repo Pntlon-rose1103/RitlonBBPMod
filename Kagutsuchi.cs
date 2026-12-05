@@ -410,7 +410,8 @@ public class Kagutsuchi : NPC
         }
         touchedSet.Clear(); // 全員に触れた → 消火して、次回に備えてリセット
 
-        suppressEnd = Time.time + SUPPRESS_SECONDS;
+        float calm = ModSettings.KagutsuchiCalmSeconds; // OPTIONS の設定（Kagutsuchi Calm Time）: Hard では5分で燃焼モードに戻る
+        suppressEnd = Time.time + calm;
 
         // 接触時点で、学校内の炎（Minto の炎も含む）をすべて消す
         int cleared = 0;
@@ -422,7 +423,7 @@ public class Kagutsuchi : NPC
         }
         fires.Clear();
         PlayUnderwaterSound(); // 消火した瞬間だけ（消火後の再接触はここに来ない）
-        MyPlugin.Log.LogInfo($"[Kagutsuchi] Touched by player. Cleared {cleared} fires. No fire for {SUPPRESS_SECONDS}s.");
+        MyPlugin.Log.LogInfo($"[Kagutsuchi] Touched by player. Cleared {cleared} fires. No fire for {calm}s.");
     }
 
     public static void Register()

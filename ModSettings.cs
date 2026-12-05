@@ -101,11 +101,23 @@ public static class ModSettings
     public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Fire", "How many elevators Kagutsuchi can set on fire per floor. Any more are put out the moment they ignite.",
         ONOFF_V, new[] { "Unlimited", "1 elevator" }, 1, 0, 0);
     public static readonly ModSetting MintoFlames = new ModSetting("Abilities", "MintoFlameRate", "Minto Flames", "How often Minto places flames (x1/4 = a quarter as many flames).",
-        new[] { 0.25f, 0.5f, 1f }, new[] { "x1/4", "x1/2", "x1" }, 0, 2, 2);
+        new[] { 0.25f, 0.5f, 1f, 2f }, new[] { "x1/4", "x1/2", "x1", "x2" }, 0, 2, 3);
     public static readonly ModSetting MogigiLock = new ModSetting("Abilities", "MogigiLockSeconds", "Mogigi Lock", "How long Mogigi's locked doors stay locked.",
-        new[] { 10f, 20f }, new[] { "10s", "20s" }, 0, 1, 1);
+        new[] { 10f, 20f, 25f }, new[] { "10s", "20s", "25s" }, 0, 1, 2);
     public static readonly ModSetting MrktSlots = new ModSetting("Abilities", "MrKtSlots", "Mr. Kt Slots", "Which item slots Mr. Kt swaps for Diet BSODA.",
         ONOFF_V, new[] { "Slots 2-4", "Middle only" }, 1, 0, 0);
+    public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "How long the fires stay out after you touch Kagutsuchi. Afterwards she starts burning again.",
+        new[] { 1800f, 300f }, new[] { "30 min", "5 min" }, 0, 0, 1);
+    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Avoids", "Whether Biten steers away from Baldi and Anubis while carrying you.",
+        ONOFF_V, new[] { "Baldi/Anubis", "Nothing" }, 0, 0, 1);
+    public static readonly ModSetting MogigiCount = new ModSetting("Abilities", "MogigiCount", "Mogigi Count", "How many Mogigi appear on a floor (x2 = twice as many).",
+        new[] { 1f, 2f }, new[] { "x1", "x2" }, 0, 0, 1);
+    public static readonly ModSetting WhistleCopies = new ModSetting("Abilities", "MrWhistleCopies", "Mr. Whistle", "How many Mr. Whistle appear on a floor.",
+        new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
+    public static readonly ModSetting MrktCopies = new ModSetting("Abilities", "MrKtCopies", "Mr. Kt", "How many Mr. Kt appear on a floor.",
+        new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
+    public static readonly ModSetting AnubisCopies = new ModSetting("Abilities", "AnubisCopies", "Anubis", "How many Anubis appear on a floor.",
+        new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
     public static readonly ModSetting AnubisSpeed = new ModSetting("Abilities", "AnubisSpeed", "Anubis Speed", "Anubis' walking speed.",
         new[] { 0.8f, 1f, 1.2f }, new[] { "x0.8", "x1.0", "x1.2" }, 0, 1, 1);
 
@@ -122,7 +134,8 @@ public static class ModSettings
             if (all == null)
             {
                 var l = new List<ModSetting> { RingoSpeed, ChaseTimeout, RushTime, StoneSlow, StonesF1, StonesF2, StonesF3,
-                    RingoStopNear, BitenDates, KagutsuchiElevators, MintoFlames, MogigiLock, MrktSlots, AnubisSpeed };
+                    RingoStopNear, BitenDates, KagutsuchiElevators, MintoFlames, MogigiLock, MrktSlots, AnubisSpeed,
+                    KagutsuchiCalm, BitenAvoid, MogigiCount, WhistleCopies, MrktCopies, AnubisCopies };
                 l.AddRange(Characters);
                 all = l.ToArray();
             }
@@ -160,6 +173,16 @@ public static class ModSettings
     public static float MintoFlameRate { get { EnsureBound(); return MintoFlames.Value; } }
     public static float MogigiLockSeconds { get { EnsureBound(); return MogigiLock.Value; } }
     public static bool MrktMiddleOnly { get { EnsureBound(); return MrktSlots.Value >= 0.5f; } }
+    public static float KagutsuchiCalmSeconds { get { EnsureBound(); return KagutsuchiCalm.Value; } }
+    public static bool BitenIgnoresThreats { get { EnsureBound(); return BitenAvoid.Value >= 0.5f; } }
+    public static int MogigiCountMult { get { EnsureBound(); return Mathf.Max(1, Mathf.RoundToInt(MogigiCount.Value)); } }
+    // フロアに出す体数（Mr. Whistle / Mr. Kt / Anubis のみ設定可。それ以外は 1）
+    public static int NpcCopies(string enumName)
+    {
+        EnsureBound();
+        ModSetting s = enumName == "MrWhistle" ? WhistleCopies : (enumName == "MrKtPlayer" ? MrktCopies : (enumName == "Anubis" ? AnubisCopies : null));
+        return s == null ? 1 : Mathf.Max(1, Mathf.RoundToInt(s.Value));
+    }
     public static float AnubisSpeedMult { get { EnsureBound(); return AnubisSpeed.Value; } }
 
     // levelNo: 0 = Floor 1, 1 = Floor 2, 2以降 = Floor 3+
@@ -251,7 +274,8 @@ public static class ModSettings
                 handler.AddCategory<ModSettingsPageDifficulty>("Ritlon: Difficulty");
                 handler.AddCategory<ModSettingsPageRingo>("Ritlon: Ringo");
                 handler.AddCategory<ModSettingsPageMoonstone>("Ritlon: Moonstone");
-                handler.AddCategory<ModSettingsPageAbilities>("Ritlon: Abilities");
+                handler.AddCategory<ModSettingsPageAbilities>("Ritlon: Abilities 1");
+                handler.AddCategory<ModSettingsPageAbilities2>("Ritlon: Abilities 2");
                 handler.AddCategory<ModSettingsPageCharacters1>("Ritlon: Characters 1");
                 handler.AddCategory<ModSettingsPageCharacters2>("Ritlon: Characters 2");
             }
@@ -338,7 +362,7 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
         StandardMenuButton b = CreateTextButton(() => ModSettings.ApplyPreset(p), "Preset_" + p, p.ToString(),
             new Vector3(x, y, 0f), BaldiFonts.ComicSans24, TextAlignmentOptions.Center, new Vector2(110f, 30f), Color.black);
         string tip = p == ModPreset.Easy ? "Gentler abilities for Biten, Kagutsuchi, Minto, Mogigi, Mr. Kt, Anubis and Ringo."
-                   : p == ModPreset.Hard ? "Faster Ringo and more Moonstones. (Hard is still being tuned.)"
+                   : p == ModPreset.Hard ? "Faster Ringo, more Moonstones, doubled Minto flames, more Mogigi / Mr. Whistle / Mr. Kt / Anubis, and Kagutsuchi burns again after 5 minutes."
                    : "The default settings.";
         try { AddTooltip(b, tip); } catch { }
     }
@@ -394,6 +418,14 @@ public class ModSettingsPageAbilities : ModSettingsPageBase
     public override void Build()
     {
         BuildPage(new[] { ModSettings.BitenDates, ModSettings.KagutsuchiElevators, ModSettings.MintoFlames, ModSettings.MogigiLock, ModSettings.MrktSlots, ModSettings.AnubisSpeed });
+    }
+}
+
+public class ModSettingsPageAbilities2 : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        BuildPage(new[] { ModSettings.BitenAvoid, ModSettings.KagutsuchiCalm, ModSettings.MogigiCount, ModSettings.WhistleCopies, ModSettings.MrktCopies, ModSettings.AnubisCopies });
     }
 }
 

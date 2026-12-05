@@ -559,6 +559,7 @@ public class BitenState_Carry : NpcState
             avoidOffset = Vector3.zero;
             foreach (NPC other in npc.ec.Npcs)
             {
+                if (ModSettings.BitenIgnoresThreats) break; // OPTIONS の設定（Biten Avoids = Ignores）: Baldi / Anubis を避けない
                 if (other == npc) continue;
                 bool isThreat = other is Baldi || other.Character.ToString() == "Anubis"
                                 || other.GetType().Name == "Anubis";

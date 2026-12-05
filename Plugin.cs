@@ -8,7 +8,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.1.5")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.2.0")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -213,11 +213,16 @@ public class MyPlugin : BaseUnityPlugin
                 {
                     // OPTIONS の設定（Characters）で、このフロアに出すかどうかを抽選する
                     int mogigiCount = ModSettings.RollNpc("Mogigi") ? ((floorNum == 1) ? 3 : 5) : 0;
-                    var mogigiTargets = levelObjects
-                        .OrderBy(_ => UnityEngine.Random.value)
-                        .Take(mogigiCount);
-                    foreach (var target in mogigiTargets)
-                        AddForcedNpcToObj(target, "Mogigi");
+                    // 体数は OPTIONS の設定（Hard では2倍）。まず異なる部屋テンプレートに1体ずつ、足りない分は順にもう1体ずつ重ねる
+                    var ordered = levelObjects.OrderBy(_ => UnityEngine.Random.value).ToList();
+                    // 従来どおり、最大 mogigiCount 個の異なるテンプレートに1体ずつ。Hard の追加分は、先頭から順にもう1体ずつ重ねる
+                    int mogigiTotal = System.Math.Min(mogigiCount, ordered.Count) + mogigiCount * (ModSettings.MogigiCountMult - 1);
+                    var perTarget = new System.Collections.Generic.Dictionary<LevelObject, int>();
+                    foreach (var lo in ordered) perTarget[lo] = 0;
+                    for (int i = 0; i < mogigiTotal && ordered.Count > 0; i++)
+                        perTarget[ordered[i % ordered.Count]]++;
+                    foreach (var kv in perTarget)
+                        SetForcedNpcCount(kv.Key, "Mogigi", kv.Value);
                 }
             });
 
@@ -521,7 +526,40 @@ public class MyPlugin : BaseUnityPlugin
             Log.LogInfo($"[AddForcedNpc] {enumName} skipped by setting (chance={ModSettings.NpcChance(enumName):P0}) for {lvlObj.name}.");
             return;
         }
-        AddForcedNpcToObj(lvlObj, enumName);
+        // 体数は OPTIONS の設定（Hard では Mr. Whistle / Anubis / Mr. Kt が2体）。毎回「ちょうどその体数」に揃える
+        SetForcedNpcCount(lvlObj, enumName, ModSettings.NpcCopies(enumName));
+    }
+
+    // lvlObj.forcedNpcs に入っている enumName のNPCが、ちょうど desired 体になるように揃える
+    // （LevelObject はフロアをまたいで残るので、追加だけでなく減らす方向にも対応する）
+    static void SetForcedNpcCount(LevelObject lvlObj, string enumName, int desired)
+    {
+        Character ch = EnumExtensions.GetFromExtendedName<Character>(enumName);
+        var list = lvlObj.forcedNpcs.ToList();
+        int have = 0; NPC found = null;
+        foreach (NPC n in list)
+            if (n != null && n.Character == ch) { have++; if (found == null) found = n; }
+        if (have == desired) return;
+
+        if (found == null && desired > 0)
+        {
+            foreach (NPC candidate in Resources.FindObjectsOfTypeAll<NPC>())
+            {
+                if (candidate.Character != ch) continue;
+                string sceneName = candidate.gameObject.scene.name;
+                if (string.IsNullOrEmpty(sceneName) || sceneName == "DontDestroyOnLoad")
+                { found = candidate; break; }
+            }
+            if (found == null)
+            {
+                MyPlugin.Log.LogWarning($"[AddForcedNpc] NPC prefab not found: {enumName}");
+                return;
+            }
+        }
+        list.RemoveAll(n => n != null && n.Character == ch);
+        for (int i = 0; i < desired; i++) list.Add(found);
+        lvlObj.forcedNpcs = list.ToArray();
+        MyPlugin.Log.LogInfo($"[AddForcedNpc] {enumName} x{desired} in {lvlObj.name} forcedNpcs (was {have}).");
     }
 
     static void AddForcedNpcToObj(LevelObject lvlObj, string enumName)
