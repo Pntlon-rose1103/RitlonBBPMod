@@ -2,6 +2,7 @@ using BepInEx.Configuration;
 using HarmonyLib;
 using MTM101BaldAPI;
 using MTM101BaldAPI.OptionsAPI;
+using MTM101BaldAPI.UI; // BaldiFonts
 using System;
 using System.Collections.Generic;
 using System.Reflection;
