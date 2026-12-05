@@ -113,8 +113,8 @@ public static class ModSettings
         new[] { 10f, 20f, 25f }, new[] { "10s", "20s", "25s" }, 0, 1, 2);
     public static readonly ModSetting MrktSlots = new ModSetting("Abilities", "MrKtSlotsMode", "Mr. Kt Slots", "Which item slots Mr. Kt swaps for Diet BSODA.",
         new[] { 1f, 0f }, new[] { "Middle only", "Slots 2-4" }, 0, 1, 1); // 1ゲージ目 = Middle only（Easy）。キー名を変えて、古い設定値（順番が逆）を引き継がない
-    public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "Time until Kagutsuchi burns again after you touch her.",
-        new[] { 1800f, 300f }, new[] { "30 min", "5 min" }, 0, 0, 1);
+    public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmMode", "Kagutsuchi Calm", "Time until Kagutsuchi burns again after you touch her.",
+        new[] { 300f, 1800f }, new[] { "5 min", "30 min" }, 1, 1, 0); // ゲージ順を逆転（1ゲージ目 = 5 min）。キー名を変えて、古い設定値（順番が逆）を引き継がない
     public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Biten avoids Baldi and Anubis while carrying you (Off = ignores them).",
         ONOFF_V, new[] { "On", "Off" }, 0, 0, 1);
     public static readonly ModSetting MogigiCount = new ModSetting("Abilities", "MogigiCount", "Mogigi Count", "How many Mogigi appear on a floor (x2 = twice as many).",
@@ -432,7 +432,45 @@ public static class ModSettings
             if (spawn != null) new Harmony("com.ritlon.bbpmod.settingslock").Patch(spawn, prefix: new HarmonyMethod(typeof(ModSettings), nameof(LockPrefix)));
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] lock patch failed: " + ex.Message); }
+        // Hide-and-Seek の開始画面：Play Style の右に、現在の難易度（Easy / Normal / Hard / Custom）を出す
+        try
+        {
+            MethodInfo en = AccessTools.Method(typeof(HideSeekMenu), "OnEnable");
+            if (en != null) new Harmony("com.ritlon.bbpmod.hideseekdifficulty").Patch(en, postfix: new HarmonyMethod(typeof(ModSettings), nameof(HideSeekMenuPostfix)));
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] HideSeekMenu patch failed: " + ex.Message); }
         MyPlugin.Log.LogInfo("[ModSettings] Options pages registered. Preset=" + CurrentPresetName());
+    }
+
+    const string DIFF_LABEL_NAME = "RitlonDifficultyLabel";
+    const float DIFF_LABEL_X = 165f; // Play Style の文字（Normal など）からの右への距離
+    static void HideSeekMenuPostfix(HideSeekMenu __instance)
+    {
+        try
+        {
+            FieldInfo fi = AccessTools.Field(typeof(HideSeekMenu), "playStyleText");
+            Component src = fi != null ? fi.GetValue(__instance) as Component : null;
+            TMP_Text ps = src != null ? src.GetComponent<TMP_Text>() : null;
+            if (ps == null) { MyPlugin.Log.LogWarning("[ModSettings] playStyleText not found."); return; }
+            Transform parent = ps.transform.parent;
+            Transform t = parent != null ? parent.Find(DIFF_LABEL_NAME) : null;
+            TMP_Text label;
+            if (t != null) label = t.GetComponent<TMP_Text>();
+            else
+            {
+                GameObject go = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
+                go.name = DIFF_LABEL_NAME;
+                label = go.GetComponent<TMP_Text>();
+                RectTransform rt = go.GetComponent<RectTransform>();
+                if (rt != null) rt.anchoredPosition = rt.anchoredPosition + new Vector2(DIFF_LABEL_X, 0f);
+                label.fontSize = ps.fontSize * 0.7f;
+                label.enableWordWrapping = false;
+                label.overflowMode = TextOverflowModes.Overflow;
+                label.alignment = TextAlignmentOptions.Center;
+            }
+            if (label != null) label.text = "Difficulty\n" + CurrentPresetName();
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty label failed: " + ex.Message); }
     }
 
     static void LockPrefix() { SyncLock(); }
