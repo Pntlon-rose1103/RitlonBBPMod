@@ -256,8 +256,8 @@ public static class ModSettings
     internal const float LABEL_W = 170f;
     internal const float BARS_X = 45f;      // バー
     internal const float BAR_SCALE = 0.65f; // バーの縮小率（行間に収めるため）
-    internal const float VALUE_X = 150f;    // 現在値の文字
-    internal const float VALUE_W = 70f;
+    internal const float VALUE_X = 142f;    // 現在値の文字（折り返さず1行で出す）
+    internal const float VALUE_W = 92f;
     internal const float RESET_Y = -148f;   // 「Reset」ボタンの高さ
 
     internal class Widget
@@ -298,7 +298,7 @@ public static class ModSettings
             if (w == null || w.Bars == null) continue;
             try
             {
-                fiVal.SetValue(w.Bars, w.S.Index);
+                fiVal.SetValue(w.Bars, w.S.Index + 1); // バーは「選択番号 + 1」本（いちばん低い値でも緑が1本は見える）
                 miUpdateBars.Invoke(w.Bars, null);
                 if (w.ValueText != null) w.ValueText.text = w.S.ValueLabel;
             }
@@ -317,32 +317,46 @@ public static class ModSettings
 // ---- ページの共通部分（OptionsAPI の作成用関数は protected なので、派生クラスの中から呼ぶ）----
 public abstract class ModSettingsPageBase : CustomOptionsCategory
 {
+    // 文字を折り返さず、1行で表示する（単語の途中で改行されるのを防ぐ）
+    protected static void NoWrap(TextMeshProUGUI t)
+    {
+        if (t == null) return;
+        try { t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; } catch { }
+    }
+
     // 1行（ラベル + バー + 現在値）を作る
     protected void BuildRow(ModSetting s, int row)
     {
         float y = ModSettings.TOP_Y - ModSettings.ROW_STEP * row;
-        CreateText("Lbl_" + s.Key, s.Label, new Vector3(ModSettings.LABEL_X, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(ModSettings.LABEL_W, 18f), Color.black, false);
+        NoWrap(CreateText("Lbl_" + s.Key, s.Label, new Vector3(ModSettings.LABEL_X, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(ModSettings.LABEL_W, 18f), Color.black, false));
         TextMeshProUGUI valText = CreateText("Val_" + s.Key, s.ValueLabel, new Vector3(ModSettings.VALUE_X, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Center, new Vector2(ModSettings.VALUE_W, 18f), Color.black, false);
 
+        NoWrap(valText);
         ModSettings.Widget w = new ModSettings.Widget { S = s, ValueText = valText };
         AdjustmentBars bars = null;
         bars = CreateBars(() =>
         {
             try
             {
-                int idx = (int)ModSettings.fiVal.GetValue(bars);
-                s.Index = idx;
+                int v = (int)ModSettings.fiVal.GetValue(bars);
+                if (v < 1) // 0本にはしない（最低でも緑が1本）
+                {
+                    v = 1;
+                    ModSettings.fiVal.SetValue(bars, v);
+                    ModSettings.miUpdateBars.Invoke(bars, null);
+                }
+                s.Index = v - 1;
                 valText.text = s.ValueLabel;
                 ModSettings.Save();
                 ModSettings.RefreshPresetLabels();
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] bar changed failed: " + ex.Message); }
-        }, "Bars_" + s.Key, new Vector3(ModSettings.BARS_X, y, 0f), s.Values.Length - 1);
+        }, "Bars_" + s.Key, new Vector3(ModSettings.BARS_X, y, 0f), s.Values.Length); // 本数 = 選択肢の数（バー n 本 = n 番目の選択肢）
         w.Bars = bars;
         try { bars.transform.localScale = bars.transform.localScale * ModSettings.BAR_SCALE; } catch { }
         try
         {
-            ModSettings.fiVal.SetValue(bars, s.Index);
+            ModSettings.fiVal.SetValue(bars, s.Index + 1);
             ModSettings.miUpdateBars.Invoke(bars, null);
         }
         catch { }
