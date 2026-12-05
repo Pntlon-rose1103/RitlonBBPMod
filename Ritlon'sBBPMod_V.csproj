@@ -96,6 +96,7 @@
     <Compile Include="Anubis.cs" />
     <Compile Include="Biten.cs" />
     <Compile Include="EditorVolume.cs" />
+    <Compile Include="DelayedSpawns.cs" />
     <Compile Include="ExternalItemSave.cs" />
     <Compile Include="Extreme.cs" />
     <Compile Include="FireWall.cs" />

@@ -77,7 +77,8 @@ public class MyPlugin : BaseUnityPlugin
         TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
         TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
         TryInstall("ModSettings", () => ModSettings.Install()); // OPTIONS の Ritlon ページ（難易度・出現設定）
-        TryInstall("ExternalItemSave", () => ExternalItemSave.Install(harmony)); // MODアイテムの外部セーブ
+        TryInstall("ExternalItemSave", () => ExternalItemSave.Install(harmony));
+        TryInstall("DelayedSpawns", () => DelayedSpawns.Install(harmony)); // Hard の複数体を、36秒ずらして出す // MODアイテムの外部セーブ
         TryInstall("FilledMapCarryOver", () => FilledMapCarryOver.Install(harmony));
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
@@ -217,7 +218,7 @@ public class MyPlugin : BaseUnityPlugin
                     // 体数は OPTIONS の設定（Hard では2倍）。まず異なる部屋テンプレートに1体ずつ、足りない分は順にもう1体ずつ重ねる
                     var ordered = levelObjects.OrderBy(_ => UnityEngine.Random.value).ToList();
                     // 従来どおり、最大 mogigiCount 個の異なるテンプレートに1体ずつ。Hard の追加分は、先頭から順にもう1体ずつ重ねる
-                    int mogigiTotal = System.Math.Min(mogigiCount, ordered.Count) + mogigiCount * (ModSettings.MogigiCountMult - 1);
+                    int mogigiTotal = System.Math.Min(mogigiCount, ordered.Count); // Hard の追加ぶんは、DelayedSpawns が、各Mogigiが出てから36秒後に出す
                     var perTarget = new System.Collections.Generic.Dictionary<LevelObject, int>();
                     foreach (var lo in ordered) perTarget[lo] = 0;
                     for (int i = 0; i < mogigiTotal && ordered.Count > 0; i++)
@@ -527,8 +528,9 @@ public class MyPlugin : BaseUnityPlugin
             Log.LogInfo($"[AddForcedNpc] {enumName} skipped by setting (chance={ModSettings.NpcChance(enumName):P0}) for {lvlObj.name}.");
             return;
         }
-        // 体数は OPTIONS の設定（Hard では Mr. Whistle / Anubis / Mr. Kt が2体）。毎回「ちょうどその体数」に揃える
-        SetForcedNpcCount(lvlObj, enumName, ModSettings.NpcCopies(enumName));
+        // LevelObject はフロアをまたいで残るので、毎回「ちょうどその体数」に揃える
+        // 複数体のキャラは、フロアの生成では「1体ぶん」だけ登録し、追加ぶんは DelayedSpawns が、1体目の36秒後に出す
+        SetForcedNpcCount(lvlObj, enumName, 1);
     }
 
     // lvlObj.forcedNpcs に入っている enumName のNPCが、ちょうど desired 体になるように揃える

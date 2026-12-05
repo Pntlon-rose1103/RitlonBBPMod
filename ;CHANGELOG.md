@@ -7,7 +7,7 @@
   - **Ringo**: 速さ（x0.50〜x1.50）／追跡タイムアウト（Off・30〜120秒）／見られても近づく時間（5〜20秒）／Moonstone 1個あたりの鈍化（0〜25%）／停電後に止まる場所（ドア or Moonstoneの近く）
   - **Abilities**: Biten（1フロアで連行する回数。Quarterを渡した場合は数えない／連行中にBaldi・Anubisを避けるか）／Kagutsuchi（燃やせるエレベーターの数。2個目以降は燃えた瞬間に消火／触れて消火したあと、燃焼モードに戻るまでの時間 30分・5分）／Minto（炎を置く頻度 x1/4〜x2）／Mogigi（ロック時間 10・20・25秒／出現数 x1・x2）／Mr. Kt（置き換えるスロット：2〜4番 or 真ん中の1つだけ／出現数 1・2体）／Anubis（速さ x0.8・x1.0・x1.2／出現数 1・2体）／Mr. Whistle（出現数 1・2体）
   - **Easy の内容**: Biten=1フロア1回／Kagutsuchi=エレベーター1個まで／Minto=頻度x1/4／Ringo=Moonstoneは全フロア1個・Moonstoneの近くで止まる／Mogigi=ロック10秒／Mr. Kt=真ん中のスロットだけ置き換え／Anubis=x0.8。その他はNormalと同じ。
-  - **Hard の内容**: Ringo=速さx1.25・追跡タイムアウト30秒・見られても近づく15秒・Moonstone1個あたりの鈍化20%、Moonstoneの個数はFloor 1/2/3以降で2/3/4個／Kagutsuchi=消火から5分で燃焼モードに戻る／Biten=連行中にBaldi・Anubisを避けない／Minto=炎が2倍／Mogigi=出現数2倍・ロック25秒／Mr. Kt・Anubis・Mr. Whistle=各フロア2体。その他はNormalと同じ。
+  - **Hard の内容**: Ringo=速さx1.25・追跡タイムアウト30秒・見られても近づく15秒・Moonstone1個あたりの鈍化20%、Moonstoneの個数はFloor 1/2/3以降で2/3/4個／Kagutsuchi=消火から5分で燃焼モードに戻る／Biten=連行中にBaldi・Anubisを避けない／Minto=炎が2倍／Mogigi=出現数2倍・ロック25秒／Mr. Kt・Anubis・Mr. Whistle=各フロア2体。複数体になるキャラ（Mr. Kt・Anubis・Mr. Whistle・Mogigi）は、1体目が出てから36秒後に、2体目が出る。その他はNormalと同じ。
   - **Moonstone**: Floor 1 / Floor 2 / Floor 3以降 ごとの必要個数（1〜5個）
   - **Bitenの補足**: 連行中のBitenは、できるだけBaldiとAnubisを避けて移動しますが、必ず避けきれるわけではありません。BaldiやAnubisが加速している時や、通路が1本道の時は、避けきれずに近づいたり、接触することがあります（設定で「避けない」にすると、避けずに連行します）。
   - **Characters**: Mr. Whistle・Kemoneko・Anubis・Mr. Kt・Biten・Minto・Ringo・Kagutsuchi・Mogigi それぞれの出現率（Off / 25 / 50 / 75 / 100%）

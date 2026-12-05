@@ -323,6 +323,12 @@ public static class ModSettings
         ModSetting s = enumName == "MrWhistle" ? WhistleCopies : (enumName == "MrKtPlayer" ? MrktCopies : (enumName == "Anubis" ? AnubisCopies : null));
         return s == null ? 1 : Mathf.Max(1, Mathf.RoundToInt(s.Value));
     }
+    // 1体目のあとに、追加で出す体数（Mr. Whistle / Mr. Kt / Anubis は「体数」の設定 -1、Mogigi は「数」の倍率 -1）
+    public static int ExtraCopies(string enumName)
+    {
+        if (enumName == "Mogigi") return MogigiCountMult - 1;
+        return NpcCopies(enumName) - 1;
+    }
     public static float AnubisSpeedMult { get { EnsureBound(); return AnubisSpeed.Value; } }
 
     // levelNo: 0 = Floor 1, 1 = Floor 2, 2以降 = Floor 3+

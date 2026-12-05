@@ -1,0 +1,96 @@
+using HarmonyLib;
+using MTM101BaldAPI;
+using System;
+using System.Collections;
+using System.Reflection;
+using UnityEngine;
+
+// =====================================================================
+// 複数体のキャラを、時間をずらして出す
+//   Hard では、Mr. Whistle / Mr. Kt / Anubis（各エリア2体）と Mogigi（2倍）が複数体になる。
+//   全員が同時に出ると厳しいので、1体目が出てから 36 秒後に、2体目を出す（3体以上なら、さらに 36 秒おき）。
+//
+//   ・フロアの生成では、これらのキャラは「1体ぶん」だけ登録する（Plugin.cs）。
+//   ・EnvironmentController.SpawnNPC（NPCが実際に出る時）の直後に、追加ぶんの出現を予約する。
+//   ・追加ぶんの出現場所は、バニラの NPC 出現タイルから、プレイヤーから離れたものを、ランダムに選ぶ。
+//   ・Studio のレベルでは、設定が常に Normal（1体）なので、追加は起きない。
+// =====================================================================
+public static class DelayedSpawns
+{
+    public const float DELAY = 36f; // 秒（1体目が出てから、次の1体が出るまで）
+
+    static readonly string[] Names = { "MrWhistle", "MrKtPlayer", "Anubis", "Mogigi" };
+    static bool spawningExtra; // 自分で出した NPC に反応して、さらに予約しないための印
+    static readonly FieldInfo fiTiles = AccessTools.Field(typeof(EnvironmentController), "npcSpawnTiles");
+    static readonly FieldInfo fiBuffer = AccessTools.Field(typeof(EnvironmentController), "npcSpawnBufferRadius");
+
+    public static void Install(Harmony harmony)
+    {
+        MethodInfo spawn = AccessTools.Method(typeof(EnvironmentController), "SpawnNPC", new Type[] { typeof(NPC), typeof(IntVector2) });
+        if (spawn == null) { MyPlugin.Log.LogWarning("[DelayedSpawns] EnvironmentController.SpawnNPC not found. Disabled."); return; }
+        harmony.Patch(spawn, postfix: new HarmonyMethod(typeof(DelayedSpawns), nameof(SpawnPostfix)));
+        MyPlugin.Log.LogInfo("[DelayedSpawns] Installed (delay " + DELAY + "s).");
+    }
+
+    static void SpawnPostfix(EnvironmentController __instance, NPC npc)
+    {
+        if (spawningExtra || npc == null) return;
+        try
+        {
+            foreach (string name in Names)
+            {
+                if (npc.Character != EnumExtensions.GetFromExtendedName<Character>(name)) continue;
+                int extra = ModSettings.ExtraCopies(name);
+                if (extra <= 0) return;
+                MyPlugin.Instance.StartCoroutine(SpawnExtras(__instance, npc, name, extra));
+                MyPlugin.Log.LogInfo("[DelayedSpawns] " + name + " spawned. " + extra + " more in " + DELAY + "s each.");
+                return;
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[DelayedSpawns] " + ex.Message); }
+    }
+
+    static IEnumerator SpawnExtras(EnvironmentController ec, NPC prefab, string name, int extra)
+    {
+        for (int k = 1; k <= extra; k++)
+        {
+            yield return new WaitForSeconds(DELAY); // ゲーム内の時間（ポーズ中は進まない）
+            // フロアが終わっていたら（環境が壊れていたら）やめる
+            if (ec == null || prefab == null || Singleton<CoreGameManager>.Instance == null) yield break;
+            try
+            {
+                IntVector2 pos;
+                if (!PickTile(ec, out pos)) { MyPlugin.Log.LogWarning("[DelayedSpawns] No spawn tile for " + name + "."); yield break; }
+                spawningExtra = true;
+                try { ec.SpawnNPC(prefab, pos); }
+                finally { spawningExtra = false; }
+                MyPlugin.Log.LogInfo("[DelayedSpawns] Extra " + name + " #" + k + " spawned.");
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[DelayedSpawns] Extra spawn failed: " + ex.Message); yield break; }
+        }
+    }
+
+    // バニラの NPC 出現タイルから、プレイヤーから離れたものをランダムに選ぶ（なければ、どれかを選ぶ）
+    static bool PickTile(EnvironmentController ec, out IntVector2 pos)
+    {
+        pos = default(IntVector2);
+        IList tiles = fiTiles != null ? fiTiles.GetValue(ec) as IList : null;
+        if (tiles == null || tiles.Count == 0) return false;
+        float buffer = fiBuffer != null ? (float)fiBuffer.GetValue(ec) : 0f;
+        Vector3 player = Vector3.zero; bool hasPlayer = false;
+        PlayerManager pm = Singleton<CoreGameManager>.Instance.GetPlayer(0);
+        if (pm != null) { player = pm.transform.position; hasPlayer = true; }
+
+        Cell chosen = null;
+        for (int i = 0; i < 60; i++)
+        {
+            Cell c = tiles[UnityEngine.Random.Range(0, tiles.Count)] as Cell;
+            if (c == null) continue;
+            chosen = c;
+            if (!hasPlayer || Vector3.Distance(player, c.FloorWorldPosition) > buffer) break;
+        }
+        if (chosen == null) return false;
+        pos = chosen.position;
+        return true;
+    }
+}
