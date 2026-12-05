@@ -618,10 +618,45 @@ public static class ModSettings
             if (n.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0 || (key != null && key.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0)) { opt = b; break; }
         }
         if (opt == null) { MyPlugin.Log.LogWarning("[ModSettings] Options button not found."); return; }
+        // いまの画面の状態を覚えておく（OPTIONS の「戻る」で、Hide-and-Seek の画面に戻すため）
+        List<KeyValuePair<GameObject, bool>> snap = new List<KeyValuePair<GameObject, bool>>();
+        HashSet<Transform> parents = new HashSet<Transform>();
+        if (menu.transform.parent != null) parents.Add(menu.transform.parent);
+        if (opt.transform.root != null) parents.Add(opt.transform.root);
+        OptionsMenu om0 = UnityEngine.Object.FindObjectOfType<OptionsMenu>(true);
+        if (om0 != null && om0.transform.parent != null) parents.Add(om0.transform.parent);
+        foreach (Transform par in parents)
+            foreach (Transform ch in par) snap.Add(new KeyValuePair<GameObject, bool>(ch.gameObject, ch.gameObject.activeSelf));
+        snap.Add(new KeyValuePair<GameObject, bool>(menu.gameObject, true));
         opt.Press(); // OnPress を直接呼ぶのではなく、ボタンを押した扱いにする（ボクセルのトランジションも入る）
         menu.gameObject.SetActive(false);
         MyPlugin.Log.LogInfo("[ModSettings] Opened OPTIONS from Hide-and-Seek screen via '" + opt.gameObject.name + "'.");
         MyPlugin.Instance.StartCoroutine(JumpToDifficultyPage());
+        MyPlugin.Instance.StartCoroutine(ReturnToHideSeekWhenClosed(snap));
+    }
+
+    // OPTIONS が閉じられたら（左上の戻る）、メインメニューではなく Hide-and-Seek の画面に戻す
+    static IEnumerator ReturnToHideSeekWhenClosed(List<KeyValuePair<GameObject, bool>> snap)
+    {
+        bool opened = false;
+        for (int frame = 0; frame < 600; frame++) // 開くのを最大10秒ほど待つ
+        {
+            yield return null;
+            if (FindActiveOptions()) { opened = true; break; }
+        }
+        if (!opened) yield break;
+        while (FindActiveOptions()) yield return null; // 閉じるまで待つ
+        yield return null; // 戻る操作の処理が終わってから
+        foreach (KeyValuePair<GameObject, bool> kv in snap)
+            if (kv.Key != null) kv.Key.SetActive(kv.Value);
+        MyPlugin.Log.LogInfo("[ModSettings] OPTIONS closed: back to the Hide-and-Seek screen.");
+    }
+
+    static bool FindActiveOptions()
+    {
+        foreach (OptionsMenu o in Resources.FindObjectsOfTypeAll<OptionsMenu>())
+            if (o != null && o.gameObject.scene.IsValid() && o.gameObject.activeInHierarchy) return true;
+        return false;
     }
 
     // OPTIONS が開いたら、Ritlon の「Difficulty」ページへ一度で移動する
