@@ -9,6 +9,7 @@
   - **Easy の内容**: Biten=1フロア1回／Kagutsuchi=エレベーター1個まで／Minto=頻度x1/4／Ringo=Moonstoneは全フロア1個・Moonstoneの近くで止まる／Mogigi=ロック10秒／Mr. Kt=真ん中のスロットだけ置き換え／Anubis=x0.8。その他はNormalと同じ。
   - **Hard の内容**: Ringo=速さx1.25・追跡タイムアウト30秒・見られても近づく15秒・Moonstone1個あたりの鈍化20%、Moonstoneの個数はFloor 1/2/3以降で2/3/4個／Kagutsuchi=消火から5分で燃焼モードに戻る／Biten=連行中にBaldi・Anubisを避けない／Minto=炎が2倍／Mogigi=出現数2倍・ロック25秒／Mr. Kt・Anubis・Mr. Whistle=各フロア2体。その他はNormalと同じ。
   - **Moonstone**: Floor 1 / Floor 2 / Floor 3以降 ごとの必要個数（1〜5個）
+  - **Bitenの補足**: 連行中のBitenは、できるだけBaldiとAnubisを避けて移動しますが、必ず避けきれるわけではありません。BaldiやAnubisが加速している時や、通路が1本道の時は、避けきれずに近づいたり、接触することがあります（設定で「避けない」にすると、避けずに連行します）。
   - **Characters**: Mr. Whistle・Kemoneko・Anubis・Mr. Kt・Biten・Minto・Ringo・Kagutsuchi・Mogigi それぞれの出現率（Off / 25 / 50 / 75 / 100%）
   - ※Level Studio で個数を指定したRingoは、その指定が優先される。
 - **MODアイテムの外部セーブ**: 「Save & Quit → 再開」で、持ち物とロッカー（緑）の中のMODアイテムが消える問題の対策。セーブ時に、MODアイテムの位置を外部ファイル（`RitlonBBPMod_SavedItems.txt`、ゲームのセーブと同じ persistentDataPath）に書き出し、再開時に、空いているスロットにだけ戻す。すでにアイテムが入っているスロットは触らず、シードが違うセーブ／新規ゲームには反映しない。
