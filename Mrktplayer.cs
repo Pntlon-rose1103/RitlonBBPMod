@@ -68,13 +68,23 @@ public class MrKtPlayer : NPC
         }
         else
         {
-            // スロット2〜4（インデックス1〜3）をダイエットBsodaに変換
-            for (int i = 1; i <= 3; i++)
+            if (ModSettings.MrktMiddleOnly)
             {
-                if (i <= pm.itm.maxItem)
+                // OPTIONS の設定（Mr. Kt Slots = Middle only）: 一番真ん中のスロット1つだけ（4スロットなら3番目）
+                int mid = (pm.itm.maxItem + 1) / 2;
+                pm.itm.SetItem(dietBsoda, mid);
+                MyPlugin.Log.LogInfo("[MrKtPlayer] Set middle slot " + (mid + 1) + " to DietBsoda.");
+            }
+            else
+            {
+                // スロット2〜4（インデックス1〜3）をダイエットBsodaに変換
+                for (int i = 1; i <= 3; i++)
                 {
-                    pm.itm.SetItem(dietBsoda, i);
-                    MyPlugin.Log.LogInfo("[MrKtPlayer] Set slot " + (i + 1) + " to DietBsoda.");
+                    if (i <= pm.itm.maxItem)
+                    {
+                        pm.itm.SetItem(dietBsoda, i);
+                        MyPlugin.Log.LogInfo("[MrKtPlayer] Set slot " + (i + 1) + " to DietBsoda.");
+                    }
                 }
             }
         }

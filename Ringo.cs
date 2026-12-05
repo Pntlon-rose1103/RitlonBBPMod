@@ -404,6 +404,7 @@ public class RingoState_Retreat : NpcState
     float timer;
     Vector3 target;
     float stuck, lastRemain = float.MaxValue, checkTimer;
+    float stopDistance = 5f; // 目標にこの距離まで近づいたら、中での動き（0.5秒）に移る
 
     static readonly PropertyInfo piA = AccessTools.Property(typeof(Door), "aTile");
     static readonly PropertyInfo piB = AccessTools.Property(typeof(Door), "bTile");
@@ -442,7 +443,7 @@ public class RingoState_Retreat : NpcState
                 checkTimer = 0f;
                 if (remain < lastRemain - 1f) { lastRemain = remain; stuck = 0f; } else stuck += 0.3f;
             }
-            if (remain < 5f || stuck >= 8f)
+            if (remain < stopDistance || stuck >= 8f)
             {
                 phase = Phase.Inside;
                 timer = Ringo.INSIDE_MOVE_TIME;
@@ -457,8 +458,33 @@ public class RingoState_Retreat : NpcState
         }
     }
 
+    // OPTIONS の設定（Ringo Stop Position = Near Moonstone）: ドアではなく、いちばん近い Moonstone の近くで止まる。
+    // 見つからなければ（持ち去られた等）、従来どおりドアへ向かう
+    bool TryStartToStone()
+    {
+        Pickup bestPk = null; float bestD = float.MaxValue;
+        foreach (Pickup pk in Object.FindObjectsOfType<Pickup>())
+        {
+            if (pk == null || !pk.gameObject.activeInHierarchy || !RingoDirector.IsMoonstonePickup(pk)) continue;
+            float dist = (pk.transform.position - npc.transform.position).sqrMagnitude;
+            if (dist < bestD) { bestD = dist; bestPk = pk; }
+        }
+        if (bestPk == null) return false;
+
+        target = bestPk.transform.position;
+        target.y = npc.transform.position.y;
+        stopDistance = 10f; // Moonstone に重ならない程度に手前で止まる（拾う邪魔をしない）
+        phase = Phase.ToDoor;
+        lastRemain = float.MaxValue; stuck = 0f; checkTimer = 0f;
+        ringo.SetMoveSpeed(Ringo.CurSpeed);
+        ChangeNavigationState(new NavigationState_TargetPosition(npc, 63, target));
+        MyPlugin.Log.LogInfo("[Ringo] Heading to the nearest Moonstone.");
+        return true;
+    }
+
     void StartToDoor()
     {
+        if (ModSettings.RingoStopNearStone && TryStartToStone()) return;
         Door best = null; Vector3 bestCenter = Vector3.zero; float bestD = float.MaxValue;
         foreach (StandardDoor d in Object.FindObjectsOfType<StandardDoor>())
         {
@@ -685,7 +711,7 @@ public class RingoDirector : MonoBehaviour
         MyPlugin.Log.LogInfo("[Ringo] Power restored.");
     }
 
-    static bool IsMoonstonePickup(Pickup p)
+    internal static bool IsMoonstonePickup(Pickup p)
     {
         return p != null && p.item != null && p.item.itemType == ITM_Moonstone.MoonstoneType;
     }

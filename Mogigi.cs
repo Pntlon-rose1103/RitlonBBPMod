@@ -144,11 +144,11 @@ public class Mogigi : NPC
                 if (door == null || seen.Contains(door)) continue;
                 seen.Add(door);
                 door.Shut();
-                door.LockTimed(LOCK_TIME);
+                door.LockTimed(ModSettings.MogigiLockSeconds);
                 count++;
             }
         }
-        MyPlugin.Log.LogInfo($"[Mogigi] Locked {count} doors for {LOCK_TIME}s.");
+        MyPlugin.Log.LogInfo($"[Mogigi] Locked {count} doors for {ModSettings.MogigiLockSeconds}s.");
     }
 
     public static void Register()

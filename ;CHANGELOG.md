@@ -4,7 +4,9 @@
 
 ### 追加
 - **難易度設定（OPTIONS画面に「Ritlon」ページを追加）**: Easy / Normal / Hard のプリセット選択と、細かい設定の両方に対応。Normal が既定値（従来の挙動）。「Reset to Default」ボタンで全設定を既定値に戻せる。設定は BepInEx の Config（.cfg）にも保存される。
-  - **Ringo**: 速さ（x0.50〜x1.50）／追跡タイムアウト（Off・30〜120秒）／見られても近づく時間（5〜20秒）／Moonstone 1個あたりの鈍化（0〜25%）
+  - **Ringo**: 速さ（x0.50〜x1.50）／追跡タイムアウト（Off・30〜120秒）／見られても近づく時間（5〜20秒）／Moonstone 1個あたりの鈍化（0〜25%）／停電後に止まる場所（ドア or Moonstoneの近く）
+  - **Abilities**: Biten（1フロアで連行する回数。Quarterを渡した場合は数えない）／Kagutsuchi（燃やせるエレベーターの数。2個目以降は燃えた瞬間に消火）／Minto（炎を置く頻度。x1/4なら炎の数も約1/4）／Mogigi（ロック時間 10秒・20秒）／Mr. Kt（置き換えるスロット：2〜4番 or 真ん中の1つだけ）／Anubis（速さ x0.8・x1.0・x1.2）
+  - **Easy の内容**: Biten=1フロア1回／Kagutsuchi=エレベーター1個まで／Minto=頻度x1/4／Ringo=Moonstoneは全フロア1個・Moonstoneの近くで止まる／Mogigi=ロック10秒／Mr. Kt=真ん中のスロットだけ置き換え／Anubis=x0.8。その他はNormalと同じ。Hardは調整中。
   - **Moonstone**: Floor 1 / Floor 2 / Floor 3以降 ごとの必要個数（1〜5個）
   - **Characters**: Mr. Whistle・Kemoneko・Anubis・Mr. Kt・Biten・Minto・Ringo・Kagutsuchi・Mogigi それぞれの出現率（Off / 25 / 50 / 75 / 100%）
   - ※Level Studio で個数を指定したRingoは、その指定が優先される。

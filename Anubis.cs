@@ -32,6 +32,7 @@ public class Anubis : NPC
             PlayerMovement plm = ec.Players[0].GetComponent<PlayerMovement>();
             if (plm != null) speed = plm.walkSpeed * 1.05f;
         }
+        speed *= ModSettings.AnubisSpeedMult; // OPTIONS の設定（Anubis Speed）。Easy は x0.8
         navigator.SetSpeed(speed);
         navigator.maxSpeed = speed;
 

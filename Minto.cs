@@ -14,6 +14,8 @@ public class Minto : NPC
 {
     public const float ACTIVE_DURATION = 49f;   // 発動時間
     public const float PLACE_INTERVAL = 3f;     // FireWall設置間隔
+    // 実際の設置間隔。OPTIONS の設定（Minto Flame Rate）で長くなる（x1/4 なら 12 秒ごと＝炎の数も約1/4）
+    public static float PlaceInterval { get { return PLACE_INTERVAL / Mathf.Max(0.05f, ModSettings.MintoFlameRate); } }
     public const bool PLACE_ON_START = true;    // 発動した瞬間に1枚目を置くか（false=3秒後が1枚目）
     public const float COOLDOWN = 30f;          // 発動終了後、再発動できるまでの時間
     public const float WANDER_SPEED = 18f;      // 通常時の速度
@@ -179,7 +181,7 @@ public class MintoState_Active : NpcState
     {
         base.Enter();
         timer = Minto.ACTIVE_DURATION;
-        placeTimer = Minto.PLACE_ON_START ? 0f : Minto.PLACE_INTERVAL;
+        placeTimer = Minto.PLACE_ON_START ? 0f : Minto.PlaceInterval;
         minto.SetFireSprite(true);
         minto.SetMoveSpeed(Minto.ACTIVE_SPEED);
         ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
@@ -198,7 +200,7 @@ public class MintoState_Active : NpcState
             placeTimer -= dt;
             if (placeTimer <= 0f)
             {
-                placeTimer += Minto.PLACE_INTERVAL;
+                placeTimer += Minto.PlaceInterval;
                 minto.PlaceFireWall();
             }
         }

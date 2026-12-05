@@ -73,6 +73,20 @@ public class Biten : NPC, IItemAcceptor
 
     public bool IsOnCooldown => cooldown > 0f;
 
+    // ---- OPTIONS の設定（Biten Dates per Floor）: 1フロアで連行できる回数の上限 ----
+    // Quarter を渡す／持っていて没収した場合は連行にならないので、回数に数えない
+    public int dateCount = 0;
+    public bool DateLimitReached
+    {
+        get
+        {
+            int limit = ModSettings.BitenDateLimit;
+            return limit > 0 && dateCount >= limit;
+        }
+    }
+    // 追跡・連行を始められない状態（クールダウン中、または今フロアの連行回数が上限）
+    public bool CannotDate => IsOnCooldown || DateLimitReached;
+
     public void StartCooldown()
     {
         cooldown = 90f;
@@ -177,7 +191,7 @@ public class BitenState_Wander : NpcState, IEntityTrigger
             biten.HugSoundChance();
         }
 
-        if (biten.IsOnCooldown) return;
+        if (biten.CannotDate) return;
         // スクワッシュ中は行動しない
         Entity bitenEnt = npc.GetComponent<Entity>();
         if (bitenEnt != null && bitenEnt.Squished) return;
@@ -202,7 +216,7 @@ public class BitenState_Wander : NpcState, IEntityTrigger
 
     public void EntityTriggerEnter(Entity otherEntity, Collider other, bool validCollision)
     {
-        if (!validCollision || biten.IsOnCooldown) return;
+        if (!validCollision || biten.CannotDate) return;
         PlayerManager pm = otherEntity?.GetComponent<PlayerManager>();
         if (pm == null) pm = other.GetComponentInParent<PlayerManager>();
         if (pm != null)
@@ -475,6 +489,7 @@ public class BitenState_Carry : NpcState
 
         biten.capturedPlayer = captive;
         biten.isDetaining = true;
+        biten.dateCount++; // 連行1回（Quarter で解放した場合は上の分岐で return 済みなので数えない）
 
         // MovementModifier をプレイヤーに追加 (Pompの Attack() と同じ)
         // moveMod がシリアライズされていない場合はスキップ（nullチェック必須）

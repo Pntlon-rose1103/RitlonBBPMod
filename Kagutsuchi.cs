@@ -1015,7 +1015,11 @@ public static class ElevatorBurner
     static readonly System.Reflection.MethodInfo miSetState = AccessTools.Method(typeof(Elevator), "SetState");
     static readonly System.Reflection.FieldInfo fiState = AccessTools.Field(typeof(Elevator), "currentState");
 
-    public static void Reset() { nextTry.Clear(); }
+    // OPTIONS の設定（Kagutsuchi Elevator Limit）: 1フロアで燃やせるエレベーターの数。
+    // 上限を超える別のエレベーターは、燃えた瞬間に消火される
+    static readonly HashSet<Elevator> ignitedElevators = new HashSet<Elevator>();
+
+    public static void Reset() { nextTry.Clear(); ignitedElevators.Clear(); }
 
     static readonly System.Reflection.FieldInfo fiGate = AccessTools.Field(typeof(Elevator), "gateCollider");
     static readonly System.Reflection.PropertyInfo piPos = AccessTools.Property(typeof(Elevator), "position");
@@ -1110,6 +1114,16 @@ public static class ElevatorBurner
         ElevatorHold.Acquire(target);
         SetState(target, (int)ElevatorState.OutOfOrder);
         MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator set on fire (was state " + st + ").");
+
+        int limit = ModSettings.KagutsuchiElevatorLimit;
+        if (limit > 0 && !ignitedElevators.Contains(target) && ignitedElevators.Count >= limit)
+        {
+            // 上限を超えた2個目以降：燃えた瞬間に消火（ガードが炎の消火を見て、元の状態に戻す）
+            fireGate.Extinguish();
+            fireIn.Extinguish();
+            MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator limit reached (" + limit + "). Extinguished immediately.");
+        }
+        else ignitedElevators.Add(target);
     }
 }
 
