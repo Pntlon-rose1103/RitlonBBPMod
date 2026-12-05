@@ -2,6 +2,8 @@ using BepInEx.Configuration;
 using HarmonyLib;
 using MTM101BaldAPI;
 using MTM101BaldAPI.OptionsAPI;
+using MTM101BaldAPI.Registers; // SceneObject.GetMeta()
+using BepInEx.Bootstrap;
 using MTM101BaldAPI.UI; // BaldiFonts
 using System;
 using System.Collections.Generic;
@@ -50,7 +52,7 @@ public class ModSetting
     // ゲーム中（周回中）に OPTIONS で変えた値は、周回が終わるまで反映しない。
     // LockedIndex >= 0 の間は、周回の開始時の値（ActiveIndex）をゲーム側に返す。Index は OPTIONS の表示・編集用。
     public int LockedIndex = -1;
-    public int ActiveIndex { get { ModSettings.SyncLock(); return LockedIndex >= 0 ? Mathf.Clamp(LockedIndex, 0, Values.Length - 1) : Index; } }
+    public int ActiveIndex { get { ModSettings.SyncLock(); if (ModSettings.StudioLevel) return Normal; return LockedIndex >= 0 ? Mathf.Clamp(LockedIndex, 0, Values.Length - 1) : Index; } }
     public float Value { get { return Values[ActiveIndex]; } }
     public string ValueLabel { get { return Labels[Index]; } }
     public int PresetIndex(ModPreset p) { return p == ModPreset.Easy ? Easy : (p == ModPreset.Hard ? Hard : Normal); }
@@ -159,10 +161,47 @@ public static class ModSettings
     static bool locked;
     // 周回中か（CoreGameManager は、ゲームを始めてからメニューに戻るまで存在する）
     internal static bool InRun { get { return Singleton<CoreGameManager>.Instance != null; } }
+    // ---- Plus Level Studio で作ったレベルは、OPTIONS に関係なく、すべて Normal の動きにする ----
+    static SceneObject lastScene;
+    static bool lastSceneKnown;
+    internal static bool StudioLevel { get; private set; }
+    static readonly FieldInfo fiSceneObject = AccessTools.Field(typeof(CoreGameManager), "sceneObject");
+
+    static void UpdateStudioFlag(CoreGameManager cgm)
+    {
+        SceneObject so = null;
+        try { so = fiSceneObject != null ? fiSceneObject.GetValue(cgm) as SceneObject : null; } catch { }
+        if (lastSceneKnown && so == lastScene) return;
+        lastScene = so; lastSceneKnown = true;
+        bool studio = IsStudioScene(so);
+        if (studio != StudioLevel)
+            MyPlugin.Log.LogInfo("[ModSettings] " + (studio ? "Level Studio level detected: every setting uses Normal." : "Regular level: settings apply.") + (so != null ? " (" + so.name + ")" : ""));
+        StudioLevel = studio;
+    }
+
+    // Studio / Loader が作ったレベルか。API に登録されていない SceneObject、または Studio / Loader が登録したものを Studio 製とみなす。
+    // （Studio / Loader が入っていない環境では、常に「通常のレベル」として扱う）
+    static bool IsStudioScene(SceneObject so)
+    {
+        if (so == null) return false;
+        try
+        {
+            bool studioInstalled = Chainloader.PluginInfos.ContainsKey(StudioLink.EditorGuid) || Chainloader.PluginInfos.ContainsKey(StudioLink.LoaderGuid);
+            if (!studioInstalled) return false;
+            SceneObjectMetadata meta = so.GetMeta();
+            if (meta == null) return true;
+            string guid = meta.info != null && meta.info.Metadata != null ? meta.info.Metadata.GUID : null;
+            return guid == StudioLink.EditorGuid || guid == StudioLink.LoaderGuid;
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] Studio level check failed: " + ex.Message); return false; }
+    }
+
     internal static void SyncLock()
     {
         CoreGameManager cgm = Singleton<CoreGameManager>.Instance;
         bool run = cgm != null;
+        if (run) UpdateStudioFlag(cgm);
+        else if (lastSceneKnown) { lastSceneKnown = false; lastScene = null; StudioLevel = false; }
         if (run && !locked)
         {
             int seed = cgm.Seed();
@@ -500,7 +539,7 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
             for (int i = 0; i < rows.Length; i++) BuildRow(rows[i], firstRow + i);
             BuildResetButton();
             if (ModSettings.InRun)
-                CreateText("RunNote", "Changes apply from the next run.", new Vector3(0f, ModSettings.RESET_Y - 24f, 0f), BaldiFonts.ComicSans12, TextAlignmentOptions.Center, new Vector2(240f, 16f), Color.black, false);
+                CreateText("RunNote", ModSettings.StudioLevel ? "Level Studio levels always use Normal." : "Changes apply from the next run.", new Vector3(0f, ModSettings.RESET_Y - 24f, 0f), BaldiFonts.ComicSans12, TextAlignmentOptions.Center, new Vector2(260f, 16f), Color.black, false);
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] page build failed: " + ex); }
     }
