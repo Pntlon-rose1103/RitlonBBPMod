@@ -13,7 +13,7 @@ using UnityEngine;
 //   ・接触すると停電: 全部屋の電気とノート系マシーンが止まり、エレベーターも動かなくなる
 //       （メンテナンス＝ブレーカー停電とは別管理。メンテナンスの復旧では直らない）
 //   ・接触後は 10 秒プレイヤーから離れ（見られていても動く）、最寄りの普通のドアに入り、
-//       入ってから 2 秒動いて静止する
+//       入ってから 0.5 秒動いて静止する
 //   ・静止した Ringo に、フロア上に生まれた Moonstone を持ってクリックして渡す（分けて渡してもOK）。規定数がそろうと復旧し、Ringo は消滅する
 //       （F1=1個 / F2=2個 / F3以降=3個。持っていないと復旧しない）
 // =====================================================================
@@ -23,7 +23,7 @@ public class Ringo : NPC, IClickable<int>
     public const float SPEED = 28f;           // 近づく／離れる速さ
     public const float TOUCH_DISTANCE = 4f;   // 接触判定
     public const float RETREAT_TIME = 10f;    // 接触後に離れる秒数
-    public const float INSIDE_MOVE_TIME = 2f; // ドアに入ってから動く秒数
+    public const float INSIDE_MOVE_TIME = 0.5f; // ドアに入ってから動く秒数
     public const float SCALE = 3.25f;
     public const float CHASE_TIMEOUT = 50f;   // 発見から、この秒数以内に触れられなければ「見られても近づく」状態へ
     public const float RUSH_TIME = 10f;       // 「見られても近づく」状態の秒数。この間に停電を起こせなければ再スポーン
@@ -390,7 +390,7 @@ public class RingoState_Approach : NpcState, IEntityTrigger
 }
 
 // =====================================================================
-// 接触後 — 10秒離れる → 最寄りの普通のドアへ → 中で2秒動く → 静止
+// 接触後 — 10秒離れる → 最寄りの普通のドアへ → 中で0.5秒動く → 静止
 //   （この間は見られていても止まらない）
 // =====================================================================
 public class RingoState_Retreat : NpcState
