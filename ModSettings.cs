@@ -452,6 +452,12 @@ public static class ModSettings
     static readonly string[] DIFF_NAMES = { "Easy", "Normal", "Hard", "Custom" };
     static readonly float[] DIFF_DY = { 32f, 2f, -26f, -54f, -82f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
     static readonly List<TMP_Text> diffButtonTexts = new List<TMP_Text>();
+    static readonly List<GameObject> diffButtonObjects = new List<GameObject>();
+    // ボタン（タグ "Button" が付く）が、画面の切り替えの途中で非表示のままになることがあるため、表示し直す
+    static void EnsureDiffButtonsActive()
+    {
+        foreach (GameObject g in diffButtonObjects) if (g != null && !g.activeSelf) g.SetActive(true);
+    }
 
     static void HideSeekMenuPostfix(HideSeekMenu __instance)
     {
@@ -513,6 +519,7 @@ public static class ModSettings
 
         // 3. 文字兼ボタン（Play Style の文字を複製し、ボタンにする。カーソルを合わせると下線が出る）
         diffButtonTexts.Clear();
+        diffButtonObjects.Clear();
         for (int i = 0; i < DIFF_NAMES.Length; i++)
         {
             string name = DIFF_NAMES[i];
@@ -544,6 +551,7 @@ public static class ModSettings
             btn.OnHighlight.AddListener(() => ShowDiffTip(captured));
             btn.OffHighlight.AddListener(HideDiffTip);
             diffButtonTexts.Add(tmp);
+            diffButtonObjects.Add(go);
             go.SetActive(true);
         }
 
@@ -596,6 +604,7 @@ public static class ModSettings
     static void RefreshDifficultyButtons()
     {
         HideDiffTip();
+        EnsureDiffButtonsActive();
         string cur = CurrentPresetName();
         for (int i = 0; i < diffButtonTexts.Count && i < DIFF_NAMES.Length; i++)
         {
@@ -649,7 +658,8 @@ public static class ModSettings
         yield return null; // 戻る操作の処理が終わってから
         foreach (KeyValuePair<GameObject, bool> kv in snap)
             if (kv.Key != null) kv.Key.SetActive(kv.Value);
-        MyPlugin.Log.LogInfo("[ModSettings] OPTIONS closed: back to the Hide-and-Seek screen.");
+        for (int i = 0; i < 5; i++) { EnsureDiffButtonsActive(); yield return null; }
+        MyPlugin.Log.LogInfo("[ModSettings] OPTIONS closed: back to the Hide-and-Seek screen. Buttons active=" + diffButtonObjects.FindAll(g => g != null && g.activeInHierarchy).Count + "/" + diffButtonObjects.Count);
     }
 
     static bool FindActiveOptions()
