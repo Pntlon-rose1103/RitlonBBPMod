@@ -64,9 +64,9 @@ public static class ModSettings
     public static readonly ModSetting RingoSpeed = new ModSetting("Ringo", "RingoSpeed", "Ringo Speed", "How fast Ringo walks and chases.",
         new[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f }, new[] { "x0.50", "x0.75", "x1.00", "x1.25", "x1.50" }, 2, 2, 3);
     // 0 = Off（タイムアウトなし）。単位は秒
-    public static readonly ModSetting ChaseTimeout = new ModSetting("Ringo", "ChaseTimeout", "Ringo Chase Timeout", "If Ringo can't touch you within this time, she starts approaching even while you look at her. Off = never.",
+    public static readonly ModSetting ChaseTimeout = new ModSetting("Ringo", "ChaseTimeout", "Ringo Chase Timeout", "Time before Ringo approaches even while watched. Off = never.",
         new[] { 0f, 30f, 50f, 80f, 120f }, new[] { "Off", "30s", "50s", "80s", "120s" }, 2, 2, 1);
-    public static readonly ModSetting RushTime = new ModSetting("Ringo", "RushTime", "Ringo Rush Time", "How long Ringo approaches even while watched. If she fails to cause a blackout, she respawns.",
+    public static readonly ModSetting RushTime = new ModSetting("Ringo", "RushTime", "Ringo Rush Time", "How long Ringo rushes while watched. If no blackout, she respawns.",
         new[] { 5f, 10f, 15f, 20f }, new[] { "5s", "10s", "15s", "20s" }, 1, 1, 2);
     public static readonly ModSetting StoneSlow = new ModSetting("Ringo", "StoneSlow", "Moonstone Slowdown", "How much each Moonstone you carry slows you down.",
         new[] { 0f, 0.05f, 0.10f, 0.15f, 0.20f, 0.25f }, new[] { "0%", "5%", "10%", "15%", "20%", "25%" }, 3, 3, 4);
@@ -76,7 +76,7 @@ public static class ModSettings
         STONE_V, STONE_L, 0, 0, 1);
     public static readonly ModSetting StonesF2 = new ModSetting("Moonstone", "StonesFloor2", "Moonstones: Floor 2", "Moonstones needed to restore the power on Floor 2.",
         STONE_V, STONE_L, 0, 1, 2);
-    public static readonly ModSetting StonesF3 = new ModSetting("Moonstone", "StonesFloor3Plus", "Moonstones: Floor 3+", "Moonstones needed to restore the power on Floor 3 and later.",
+    public static readonly ModSetting StonesF3 = new ModSetting("Moonstone", "StonesFloor3Plus", "Moonstones: Floor 3+", "Moonstones needed to restore power on Floor 3 and later.",
         STONE_V, STONE_L, 0, 2, 3);
 
     // ---- キャラクターの出現率（enumName = AddForcedNpcToObj に渡す名前）----
@@ -95,21 +95,21 @@ public static class ModSettings
 
     // ---- キャラクターごとの挙動（Easy で緩める項目。Normal = 従来の挙動）----
     static readonly float[] ONOFF_V = { 0f, 1f };
-    public static readonly ModSetting RingoStopNear = new ModSetting("Abilities", "RingoStopPosition", "Ringo Stops At", "Where Ringo stops after a blackout: the nearest door, or right next to a Moonstone.",
+    public static readonly ModSetting RingoStopNear = new ModSetting("Abilities", "RingoStopPosition", "Ringo Stops At", "Where Ringo stops after a blackout: a door, or next to a Moonstone.",
         ONOFF_V, new[] { "Door", "Moonstone" }, 1, 0, 0);
-    public static readonly ModSetting BitenDates = new ModSetting("Abilities", "BitenDatesPerFloor", "Biten Dates", "How many times Biten can take you on a date per floor. Giving her a Quarter doesn't count.",
+    public static readonly ModSetting BitenDates = new ModSetting("Abilities", "BitenDatesPerFloor", "Biten Dates", "Dates Biten can take you on per floor. A Quarter doesn't count.",
         ONOFF_V, new[] { "Unlimited", "1 / floor" }, 1, 0, 0);
-    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Burns", "How many elevators Kagutsuchi can set on fire per floor. Any more are put out the moment they ignite.",
+    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Burns", "Elevators Kagutsuchi can burn per floor. Extra ones go out at once.",
         ONOFF_V, new[] { "Unlimited", "1 elevator" }, 1, 0, 0);
-    public static readonly ModSetting MintoFlames = new ModSetting("Abilities", "MintoFlameRate", "Minto Flames", "How often Minto places flames (x1/4 = a quarter as many flames).",
+    public static readonly ModSetting MintoFlames = new ModSetting("Abilities", "MintoFlameRate", "Minto Flames", "How often Minto places flames (x1/4 = a quarter as often).",
         new[] { 0.25f, 0.5f, 1f, 2f }, new[] { "x1/4", "x1/2", "x1", "x2" }, 0, 2, 3);
     public static readonly ModSetting MogigiLock = new ModSetting("Abilities", "MogigiLockSeconds", "Mogigi Lock", "How long Mogigi's locked doors stay locked.",
         new[] { 10f, 20f, 25f }, new[] { "10s", "20s", "25s" }, 0, 1, 2);
     public static readonly ModSetting MrktSlots = new ModSetting("Abilities", "MrKtSlots", "Mr. Kt Slots", "Which item slots Mr. Kt swaps for Diet BSODA.",
         ONOFF_V, new[] { "Slots 2-4", "Middle only" }, 1, 0, 0);
-    public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "How long the fires stay out after you touch Kagutsuchi. Afterwards she starts burning again.",
+    public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "Time until Kagutsuchi burns again after you touch her.",
         new[] { 1800f, 300f }, new[] { "30 min", "5 min" }, 0, 0, 1);
-    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Whether Biten steers away from Baldi and Anubis while carrying you (Off = she ignores them).",
+    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Biten avoids Baldi and Anubis while carrying you (Off = ignores them).",
         ONOFF_V, new[] { "On", "Off" }, 0, 0, 1);
     public static readonly ModSetting MogigiCount = new ModSetting("Abilities", "MogigiCount", "Mogigi Count", "How many Mogigi appear on a floor (x2 = twice as many).",
         new[] { 1f, 2f }, new[] { "x1", "x2" }, 0, 0, 1);
@@ -385,8 +385,8 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
     {
         StandardMenuButton b = CreateTextButton(() => ModSettings.ApplyPreset(p), "Preset_" + p, p.ToString(),
             new Vector3(x, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(72f, 22f), Color.black);
-        string tip = p == ModPreset.Easy ? "Gentler abilities for Biten, Kagutsuchi, Minto, Mogigi, Mr. Kt, Anubis and Ringo."
-                   : p == ModPreset.Hard ? "Faster Ringo, more Moonstones, doubled Minto flames, more Mogigi / Mr. Whistle / Mr. Kt / Anubis, and Kagutsuchi burns again after 5 minutes."
+        string tip = p == ModPreset.Easy ? "Gentler Ringo and cast abilities."
+                   : p == ModPreset.Hard ? "Faster Ringo, more Moonstones, more enemies, and tougher abilities."
                    : "The default settings.";
         try { AddTooltip(b, tip); } catch { }
     }
