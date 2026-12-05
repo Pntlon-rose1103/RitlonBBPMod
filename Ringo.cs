@@ -600,6 +600,7 @@ public class RingoDirector : MonoBehaviour
                 if (i != null) Destroy(i.gameObject);
             }
             ringoIcon = null; ringoObj = null;
+            pendingStones = 0;
         }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Ringo] Icon cleanup failed: " + ex.Message); }
         icons.Clear();
@@ -758,15 +759,33 @@ public class RingoDirector : MonoBehaviour
             }
         }
 
-        // 3) それでも空きが無ければ、重なっていても全セルから生成（Moonstone が足りなくなるよりは良い）
-        while (placed < count)
+        // 3) それでも置けなかった分は、Ringo が歩きながら 2 秒おきに 1 個ずつ設置する（UpdatePendingStones）
+        if (placed < count)
         {
-            var pick = all[Random.Range(0, all.Count)];
-            Vector3 p = pick.Value.FloorWorldPosition; p.y = 5f;
-            MyPlugin.Log.LogWarning("[Ringo] Moonstone placed without a free spot (overlap possible).");
-            PlaceStone(template, p, pickups);
-            placed++;
+            pendingStones += count - placed;
+            MyPlugin.Log.LogWarning($"[Ringo] Moonstone spawn failed for {count - placed}. Ringo will place them (pending={pendingStones}).");
         }
+    }
+
+    // ---- 生成に失敗した Moonstone を、Ringo が 2 秒おきに自分の足元へ設置する ----
+    const float PENDING_INTERVAL = 2f;
+    int pendingStones;
+    float pendingTimer;
+    void UpdatePendingStones()
+    {
+        if (pendingStones <= 0) return;
+        if (ringoObj == null) return; // Ringo がいない間は待つ
+        pendingTimer -= Time.deltaTime;
+        if (pendingTimer > 0f) return;
+        pendingTimer = PENDING_INTERVAL;
+
+        Pickup template = ITM_PartyHat.GetPickupTemplate();
+        if (template == null || ITM_Moonstone.Obj == null) return;
+        Vector3 p = ringoObj.transform.position;
+        p.y = 5f;
+        PlaceStone(template, p, new List<Pickup>());
+        pendingStones--;
+        MyPlugin.Log.LogInfo($"[Ringo] Ringo placed a Moonstone at {p} (remaining pending={pendingStones}).");
     }
 
     // セルの中心が他のものと重なっていれば、x +0.5 → チェック → z +0.5 → チェック … と交互にずらして空きを探す
@@ -934,7 +953,7 @@ public class RingoDirector : MonoBehaviour
 
         if (ringoIcon != null) ringoIcon.gameObject.SetActive(ringoObj != null);
 
-        if (blackout) { UpdateElevators(); CheckStoneShortage(); }
+        if (blackout) { UpdateElevators(); CheckStoneShortage(); UpdatePendingStones(); }
     }
 
     // ---- Moonstone の救済 ----
@@ -949,7 +968,7 @@ public class RingoDirector : MonoBehaviour
 
         int need = total - Delivered;
         if (need <= 0) return;
-        int present = ITM_Moonstone.CountHeld(player);
+        int present = ITM_Moonstone.CountHeld(player) + pendingStones; // Ringo が設置予定の分も数える
         foreach (Pickup pk in Object.FindObjectsOfType<Pickup>())
             if (IsMoonstonePickup(pk) && pk.gameObject.activeInHierarchy) present++;
         if (present >= need) return;
