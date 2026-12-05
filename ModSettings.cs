@@ -64,19 +64,19 @@ public static class ModSettings
     public static readonly ModSetting RingoSpeed = new ModSetting("Ringo", "RingoSpeed", "Ringo Speed", "How fast Ringo walks and chases.",
         new[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f }, new[] { "x0.50", "x0.75", "x1.00", "x1.25", "x1.50" }, 2, 2, 3);
     // 0 = Off（タイムアウトなし）。単位は秒
-    public static readonly ModSetting ChaseTimeout = new ModSetting("Ringo", "ChaseTimeout", "Chase Timeout", "If Ringo can't touch you within this time, she starts approaching even while you look at her. Off = never.",
+    public static readonly ModSetting ChaseTimeout = new ModSetting("Ringo", "ChaseTimeout", "Ringo Chase Timeout", "If Ringo can't touch you within this time, she starts approaching even while you look at her. Off = never.",
         new[] { 0f, 30f, 50f, 80f, 120f }, new[] { "Off", "30s", "50s", "80s", "120s" }, 2, 2, 1);
-    public static readonly ModSetting RushTime = new ModSetting("Ringo", "RushTime", "Rush Time", "How long Ringo approaches even while watched. If she fails to cause a blackout, she respawns.",
+    public static readonly ModSetting RushTime = new ModSetting("Ringo", "RushTime", "Ringo Rush Time", "How long Ringo approaches even while watched. If she fails to cause a blackout, she respawns.",
         new[] { 5f, 10f, 15f, 20f }, new[] { "5s", "10s", "15s", "20s" }, 1, 1, 2);
     public static readonly ModSetting StoneSlow = new ModSetting("Ringo", "StoneSlow", "Moonstone Slowdown", "How much each Moonstone you carry slows you down.",
         new[] { 0f, 0.05f, 0.10f, 0.15f, 0.20f, 0.25f }, new[] { "0%", "5%", "10%", "15%", "20%", "25%" }, 3, 3, 4);
 
     // ---- Moonstone の個数（フロアごと）----
-    public static readonly ModSetting StonesF1 = new ModSetting("Moonstone", "StonesFloor1", "Floor 1", "Moonstones needed to restore the power on Floor 1.",
+    public static readonly ModSetting StonesF1 = new ModSetting("Moonstone", "StonesFloor1", "Moonstones: Floor 1", "Moonstones needed to restore the power on Floor 1.",
         STONE_V, STONE_L, 0, 0, 1);
-    public static readonly ModSetting StonesF2 = new ModSetting("Moonstone", "StonesFloor2", "Floor 2", "Moonstones needed to restore the power on Floor 2.",
+    public static readonly ModSetting StonesF2 = new ModSetting("Moonstone", "StonesFloor2", "Moonstones: Floor 2", "Moonstones needed to restore the power on Floor 2.",
         STONE_V, STONE_L, 0, 1, 2);
-    public static readonly ModSetting StonesF3 = new ModSetting("Moonstone", "StonesFloor3Plus", "Floor 3+", "Moonstones needed to restore the power on Floor 3 and later.",
+    public static readonly ModSetting StonesF3 = new ModSetting("Moonstone", "StonesFloor3Plus", "Moonstones: Floor 3+", "Moonstones needed to restore the power on Floor 3 and later.",
         STONE_V, STONE_L, 0, 2, 3);
 
     // ---- キャラクターの出現率（enumName = AddForcedNpcToObj に渡す名前）----
@@ -99,7 +99,7 @@ public static class ModSettings
         ONOFF_V, new[] { "Door", "Moonstone" }, 1, 0, 0);
     public static readonly ModSetting BitenDates = new ModSetting("Abilities", "BitenDatesPerFloor", "Biten Dates", "How many times Biten can take you on a date per floor. Giving her a Quarter doesn't count.",
         ONOFF_V, new[] { "Unlimited", "1 / floor" }, 1, 0, 0);
-    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Fire", "How many elevators Kagutsuchi can set on fire per floor. Any more are put out the moment they ignite.",
+    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Burns", "How many elevators Kagutsuchi can set on fire per floor. Any more are put out the moment they ignite.",
         ONOFF_V, new[] { "Unlimited", "1 elevator" }, 1, 0, 0);
     public static readonly ModSetting MintoFlames = new ModSetting("Abilities", "MintoFlameRate", "Minto Flames", "How often Minto places flames (x1/4 = a quarter as many flames).",
         new[] { 0.25f, 0.5f, 1f, 2f }, new[] { "x1/4", "x1/2", "x1", "x2" }, 0, 2, 3);
@@ -109,22 +109,29 @@ public static class ModSettings
         ONOFF_V, new[] { "Slots 2-4", "Middle only" }, 1, 0, 0);
     public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "How long the fires stay out after you touch Kagutsuchi. Afterwards she starts burning again.",
         new[] { 1800f, 300f }, new[] { "30 min", "5 min" }, 0, 0, 1);
-    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Avoids", "Whether Biten steers away from Baldi and Anubis while carrying you.",
-        ONOFF_V, new[] { "Baldi/Anubis", "Nothing" }, 0, 0, 1);
+    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Whether Biten steers away from Baldi and Anubis while carrying you (Off = she ignores them).",
+        ONOFF_V, new[] { "On", "Off" }, 0, 0, 1);
     public static readonly ModSetting MogigiCount = new ModSetting("Abilities", "MogigiCount", "Mogigi Count", "How many Mogigi appear on a floor (x2 = twice as many).",
         new[] { 1f, 2f }, new[] { "x1", "x2" }, 0, 0, 1);
-    public static readonly ModSetting WhistleCopies = new ModSetting("Abilities", "MrWhistleCopies", "Mr. Whistle", "How many Mr. Whistle appear on a floor.",
+    public static readonly ModSetting WhistleCopies = new ModSetting("Abilities", "MrWhistleCopies", "Mr. Whistle Count", "How many Mr. Whistle appear on a floor.",
         new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
-    public static readonly ModSetting MrktCopies = new ModSetting("Abilities", "MrKtCopies", "Mr. Kt", "How many Mr. Kt appear on a floor.",
+    public static readonly ModSetting MrktCopies = new ModSetting("Abilities", "MrKtCopies", "Mr. Kt Count", "How many Mr. Kt appear on a floor.",
         new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
-    public static readonly ModSetting AnubisCopies = new ModSetting("Abilities", "AnubisCopies", "Anubis", "How many Anubis appear on a floor.",
+    public static readonly ModSetting AnubisCopies = new ModSetting("Abilities", "AnubisCopies", "Anubis Count", "How many Anubis appear on a floor.",
         new[] { 1f, 2f }, new[] { "1", "2" }, 0, 0, 1);
     public static readonly ModSetting AnubisSpeed = new ModSetting("Abilities", "AnubisSpeed", "Anubis Speed", "Anubis' walking speed.",
         new[] { 0.8f, 1f, 1.2f }, new[] { "x0.8", "x1.0", "x1.2" }, 0, 1, 1);
 
     static ModSetting Chara(string enumName, string label, int easy, int normal, int hard)
     {
-        return new ModSetting("Characters", enumName, label, "Chance that " + label + " appears on a floor (Off = never).", CHANCE_V, CHANCE_L, easy, normal, hard);
+        return new ModSetting("Characters", enumName, label + " Appears", "Chance that " + label + " appears on a floor (Off = never).", CHANCE_V, CHANCE_L, easy, normal, hard);
+    }
+
+    // キャラクター（enumName）の出現率の設定を返す
+    public static ModSetting Chance(string enumName)
+    {
+        foreach (ModSetting s in Characters) if (s.Key == enumName) return s;
+        return null;
     }
 
     static ModSetting[] all;
@@ -243,14 +250,15 @@ public static class ModSettings
     // OPTIONS 画面
     // =================================================================
     // ---- レイアウト（実機で見ながら調整する用）----
-    internal const float TOP_Y = 105f;      // 最初の行の高さ
-    internal const float ROW_STEP = 30f;    // 行の間隔
+    internal const float TOP_Y = 78f;       // 最初の行の高さ（ページ名の下）
+    internal const float ROW_STEP = 20f;    // 行の間隔
     internal const float LABEL_X = -105f;   // ラベル（中心）
     internal const float LABEL_W = 170f;
-    internal const float BARS_X = 40f;      // バー
-    internal const float VALUE_X = 160f;    // 現在値の文字
+    internal const float BARS_X = 45f;      // バー
+    internal const float BAR_SCALE = 0.65f; // バーの縮小率（行間に収めるため）
+    internal const float VALUE_X = 150f;    // 現在値の文字
     internal const float VALUE_W = 70f;
-    internal const float RESET_Y = -125f;   // 「Reset」ボタンの高さ
+    internal const float RESET_Y = -148f;   // 「Reset」ボタンの高さ
 
     internal class Widget
     {
@@ -272,13 +280,9 @@ public static class ModSettings
             {
                 widgets.Clear();
                 presetLabels.Clear();
-                handler.AddCategory<ModSettingsPageDifficulty>("Ritlon: Difficulty");
-                handler.AddCategory<ModSettingsPageRingo>("Ritlon: Ringo");
-                handler.AddCategory<ModSettingsPageMoonstone>("Ritlon: Moonstone");
-                handler.AddCategory<ModSettingsPageAbilities>("Ritlon: Abilities 1");
-                handler.AddCategory<ModSettingsPageAbilities2>("Ritlon: Abilities 2");
-                handler.AddCategory<ModSettingsPageCharacters1>("Ritlon: Characters 1");
-                handler.AddCategory<ModSettingsPageCharacters2>("Ritlon: Characters 2");
+                handler.AddCategory<ModSettingsPageDifficulty>("Ritlon: Difficulty"); // プリセット + Ringo + Moonstone
+                handler.AddCategory<ModSettingsPageCastA>("Ritlon: Cast A");           // Biten / Kagutsuchi / Minto / Kemoneko
+                handler.AddCategory<ModSettingsPageCastB>("Ritlon: Cast B");           // Mr. Whistle / Mogigi / Mr. Kt / Anubis
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] AddCategory failed: " + ex); }
         };
@@ -317,8 +321,8 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
     protected void BuildRow(ModSetting s, int row)
     {
         float y = ModSettings.TOP_Y - ModSettings.ROW_STEP * row;
-        CreateText("Lbl_" + s.Key, s.Label, new Vector3(ModSettings.LABEL_X, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Left, new Vector2(ModSettings.LABEL_W, 24f), Color.black, false);
-        TextMeshProUGUI valText = CreateText("Val_" + s.Key, s.ValueLabel, new Vector3(ModSettings.VALUE_X, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(ModSettings.VALUE_W, 24f), Color.black, false);
+        CreateText("Lbl_" + s.Key, s.Label, new Vector3(ModSettings.LABEL_X, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(ModSettings.LABEL_W, 18f), Color.black, false);
+        TextMeshProUGUI valText = CreateText("Val_" + s.Key, s.ValueLabel, new Vector3(ModSettings.VALUE_X, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Center, new Vector2(ModSettings.VALUE_W, 18f), Color.black, false);
 
         ModSettings.Widget w = new ModSettings.Widget { S = s, ValueText = valText };
         AdjustmentBars bars = null;
@@ -335,6 +339,7 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
             catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] bar changed failed: " + ex.Message); }
         }, "Bars_" + s.Key, new Vector3(ModSettings.BARS_X, y, 0f), s.Values.Length - 1);
         w.Bars = bars;
+        try { bars.transform.localScale = bars.transform.localScale * ModSettings.BAR_SCALE; } catch { }
         try
         {
             ModSettings.fiVal.SetValue(bars, s.Index);
@@ -352,100 +357,79 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
         try { AddTooltip(b, "Restore every Ritlon setting to the default (Normal)."); } catch { }
     }
 
-    protected void BuildPresetLabel(float y)
+    // ページの先頭の1行：「Preset: Normal」の表示 + Easy / Normal / Hard ボタン
+    protected void BuildPresetHeader(float y)
     {
-        TextMeshProUGUI t = CreateText("PresetLabel", "Preset: " + ModSettings.CurrentPresetName(), new Vector3(0f, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(300f, 24f), Color.black, false);
+        TextMeshProUGUI t = CreateText("PresetLabel", "Preset: " + ModSettings.CurrentPresetName(), new Vector3(-125f, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(110f, 18f), Color.black, false);
         ModSettings.presetLabels.Add(t);
+        BuildPresetButton(ModPreset.Easy, -30f, y);
+        BuildPresetButton(ModPreset.Normal, 45f, y);
+        BuildPresetButton(ModPreset.Hard, 120f, y);
     }
 
-    protected void BuildPresetButton(ModPreset p, float x, float y)
+    void BuildPresetButton(ModPreset p, float x, float y)
     {
         StandardMenuButton b = CreateTextButton(() => ModSettings.ApplyPreset(p), "Preset_" + p, p.ToString(),
-            new Vector3(x, y, 0f), BaldiFonts.ComicSans24, TextAlignmentOptions.Center, new Vector2(110f, 30f), Color.black);
+            new Vector3(x, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(72f, 22f), Color.black);
         string tip = p == ModPreset.Easy ? "Gentler abilities for Biten, Kagutsuchi, Minto, Mogigi, Mr. Kt, Anubis and Ringo."
                    : p == ModPreset.Hard ? "Faster Ringo, more Moonstones, doubled Minto flames, more Mogigi / Mr. Whistle / Mr. Kt / Anubis, and Kagutsuchi burns again after 5 minutes."
                    : "The default settings.";
         try { AddTooltip(b, tip); } catch { }
     }
 
-    protected void BuildPage(ModSetting[] rows)
+    protected void BuildPage(ModSetting[] rows, int firstRow = 0)
     {
         try
         {
-            for (int i = 0; i < rows.Length; i++) BuildRow(rows[i], i);
+            for (int i = 0; i < rows.Length; i++) BuildRow(rows[i], firstRow + i);
             BuildResetButton();
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] page build failed: " + ex); }
     }
 }
 
-// ---- 各ページ ----
+// ---- 各ページ（左右の移動を減らすため、3ページにまとめている。1ページ最大 11 行）----
+// 1ページ目: プリセット + Ringo の設定 + Moonstone の個数
 public class ModSettingsPageDifficulty : ModSettingsPageBase
 {
     public override void Build()
     {
-        try
+        try { BuildPresetHeader(ModSettings.TOP_Y); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] preset header failed: " + ex); }
+        BuildPage(new[]
         {
-            BuildPresetLabel(ModSettings.TOP_Y);
-            BuildPresetButton(ModPreset.Easy, -120f, ModSettings.TOP_Y - 55f);
-            BuildPresetButton(ModPreset.Normal, 0f, ModSettings.TOP_Y - 55f);
-            BuildPresetButton(ModPreset.Hard, 120f, ModSettings.TOP_Y - 55f);
-            CreateText("Note", "Pick a preset, or fine-tune on the next pages.", new Vector3(0f, ModSettings.TOP_Y - 105f, 0f),
-                BaldiFonts.ComicSans12, TextAlignmentOptions.Center, new Vector2(360f, 24f), Color.black, false);
-            BuildResetButton();
-        }
-        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty page failed: " + ex); }
+            ModSettings.RingoSpeed, ModSettings.ChaseTimeout, ModSettings.RushTime, ModSettings.StoneSlow, ModSettings.RingoStopNear, ModSettings.Chance("Ringo"),
+            ModSettings.StonesF1, ModSettings.StonesF2, ModSettings.StonesF3,
+        }, 1);
     }
 }
 
-public class ModSettingsPageRingo : ModSettingsPageBase
+// 2ページ目: Biten / Kagutsuchi / Minto / Kemoneko
+public class ModSettingsPageCastA : ModSettingsPageBase
 {
     public override void Build()
     {
-        BuildPage(new[] { ModSettings.RingoSpeed, ModSettings.ChaseTimeout, ModSettings.RushTime, ModSettings.StoneSlow, ModSettings.RingoStopNear });
+        BuildPage(new[]
+        {
+            ModSettings.Chance("Biten"), ModSettings.BitenDates, ModSettings.BitenAvoid,
+            ModSettings.Chance("Kagutsuchi"), ModSettings.KagutsuchiElevators, ModSettings.KagutsuchiCalm,
+            ModSettings.Chance("Minto"), ModSettings.MintoFlames,
+            ModSettings.Chance("Kemoneko"),
+        });
     }
 }
 
-public class ModSettingsPageMoonstone : ModSettingsPageBase
+// 3ページ目: Mr. Whistle / Mogigi / Mr. Kt / Anubis
+public class ModSettingsPageCastB : ModSettingsPageBase
 {
     public override void Build()
     {
-        BuildPage(new[] { ModSettings.StonesF1, ModSettings.StonesF2, ModSettings.StonesF3 });
-    }
-}
-
-public class ModSettingsPageAbilities : ModSettingsPageBase
-{
-    public override void Build()
-    {
-        BuildPage(new[] { ModSettings.BitenDates, ModSettings.KagutsuchiElevators, ModSettings.MintoFlames, ModSettings.MogigiLock, ModSettings.MrktSlots, ModSettings.AnubisSpeed });
-    }
-}
-
-public class ModSettingsPageAbilities2 : ModSettingsPageBase
-{
-    public override void Build()
-    {
-        BuildPage(new[] { ModSettings.BitenAvoid, ModSettings.KagutsuchiCalm, ModSettings.MogigiCount, ModSettings.WhistleCopies, ModSettings.MrktCopies, ModSettings.AnubisCopies });
-    }
-}
-
-public class ModSettingsPageCharacters1 : ModSettingsPageBase
-{
-    public override void Build()
-    {
-        var rows = new ModSetting[5];
-        System.Array.Copy(ModSettings.Characters, 0, rows, 0, 5);
-        BuildPage(rows);
-    }
-}
-
-public class ModSettingsPageCharacters2 : ModSettingsPageBase
-{
-    public override void Build()
-    {
-        var rows = new ModSetting[ModSettings.Characters.Length - 5];
-        System.Array.Copy(ModSettings.Characters, 5, rows, 0, rows.Length);
-        BuildPage(rows);
+        BuildPage(new[]
+        {
+            ModSettings.Chance("MrWhistle"), ModSettings.WhistleCopies,
+            ModSettings.Chance("Mogigi"), ModSettings.MogigiLock, ModSettings.MogigiCount,
+            ModSettings.Chance("MrKtPlayer"), ModSettings.MrktSlots, ModSettings.MrktCopies,
+            ModSettings.Chance("Anubis"), ModSettings.AnubisSpeed, ModSettings.AnubisCopies,
+        });
     }
 }
