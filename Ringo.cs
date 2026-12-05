@@ -702,7 +702,13 @@ public class RingoDirector : MonoBehaviour
         var all = new List<KeyValuePair<RoomController, Cell>>();
         foreach (RoomController r in ec.rooms)
         {
-            if (r == null || r.category == RoomCategory.Mystery || r.category == RoomCategory.EventSpawner || IsWormholeRoom(r)) continue;
+            if (r == null) continue;
+            bool wormhole = IsWormholeRoom(r);
+            if (r.category == RoomCategory.Mystery || r.category == RoomCategory.EventSpawner || wormhole)
+            {
+                MyPlugin.Log.LogInfo($"[Ringo] Moonstone: excluded room category={r.category}, wormhole={wormhole}, cells={(r.cells != null ? r.cells.Count : 0)}");
+                continue;
+            }
             foreach (Cell c in r.AllEntitySafeCellsNoGarbage())
                 if (c != null && !c.offLimits) all.Add(new KeyValuePair<RoomController, Cell>(r, c));
         }
@@ -798,7 +804,7 @@ public class RingoDirector : MonoBehaviour
     static bool IsWormholeRoom(RoomController r)
     {
         try { return r.functionObject != null && r.functionObject.GetComponentInChildren<WormholeRoomFunction>(true) != null; }
-        catch { return false; }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] IsWormholeRoom failed: " + ex.Message); return false; }
     }
 
     // 他のオブジェクトやアイテムと重なる位置か
