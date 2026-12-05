@@ -111,8 +111,8 @@ public static class ModSettings
         new[] { 0.25f, 0.5f, 1f, 2f }, new[] { "x1/4", "x1/2", "x1", "x2" }, 0, 2, 3);
     public static readonly ModSetting MogigiLock = new ModSetting("Abilities", "MogigiLockSeconds", "Mogigi Lock", "How long Mogigi's locked doors stay locked.",
         new[] { 10f, 20f, 25f }, new[] { "10s", "20s", "25s" }, 0, 1, 2);
-    public static readonly ModSetting MrktSlots = new ModSetting("Abilities", "MrKtSlots", "Mr. Kt Slots", "Which item slots Mr. Kt swaps for Diet BSODA.",
-        ONOFF_V, new[] { "Slots 2-4", "Middle only" }, 1, 0, 0);
+    public static readonly ModSetting MrktSlots = new ModSetting("Abilities", "MrKtSlotsMode", "Mr. Kt Slots", "Which item slots Mr. Kt swaps for Diet BSODA.",
+        new[] { 1f, 0f }, new[] { "Middle only", "Slots 2-4" }, 0, 1, 1); // 1ゲージ目 = Middle only（Easy）。キー名を変えて、古い設定値（順番が逆）を引き継がない
     public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmTime", "Kagutsuchi Calm", "Time until Kagutsuchi burns again after you touch her.",
         new[] { 1800f, 300f }, new[] { "30 min", "5 min" }, 0, 0, 1);
     public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Biten avoids Baldi and Anubis while carrying you (Off = ignores them).",
