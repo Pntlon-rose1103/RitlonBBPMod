@@ -126,7 +126,43 @@ public static class ExternalItemSave
     // ---------------------------------------------------------------
     static void RestorePostfix(CoreGameManager __instance)
     {
-        try
+        try { TryRestore(__instance); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ItemSave] Restore failed: " + ex.Message); }
+        // 復元の成否に関わらず、フロア内のロッカーの表示を、持ち物データ（currentLockerItems）に合わせる
+        try { RefreshLockers(__instance); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ItemSave] Locker refresh failed: " + ex.Message); }
+    }
+
+    // StorageLocker は、フロアの開始時（Start）に currentLockerItems を読んで、中身を決める。
+    // セーブから再開した時は、ロッカーの Start のほうが、アイテムの復元（RestorePlayers）より先に動くため、
+    // 復元されたアイテムが、そのフロアのロッカーには出ない（次のラウンジに戻ると出る）。
+    // → 復元の直後に、フロアにあるロッカーの中身を、データに合わせて入れ直す。
+    static readonly FieldInfo fiLockerPickups = AccessTools.Field(typeof(StorageLocker), "pickup");
+    static readonly FieldInfo fiPickupItem = AccessTools.Field(typeof(Pickup), "item");
+
+    static void RefreshLockers(CoreGameManager cgm)
+    {
+        ItemObject[] cur = fiLocker != null ? fiLocker.GetValue(cgm) as ItemObject[] : null;
+        if (cur == null || fiLockerPickups == null) return;
+        int changed = 0;
+        foreach (StorageLocker lk in UnityEngine.Object.FindObjectsOfType<StorageLocker>())
+        {
+            Pickup[] pk = fiLockerPickups.GetValue(lk) as Pickup[];
+            if (pk == null) continue;
+            for (int i = 0; i < pk.Length && i < cur.Length; i++)
+            {
+                if (pk[i] == null || cur[i] == null) continue;
+                ItemObject shown = fiPickupItem != null ? fiPickupItem.GetValue(pk[i]) as ItemObject : null;
+                if (shown == cur[i]) continue;
+                pk[i].AssignItem(cur[i]);
+                changed++;
+            }
+        }
+        if (changed > 0) MyPlugin.Log.LogInfo("[ItemSave] Refreshed " + changed + " locker slot(s) in the current floor.");
+    }
+
+    static void TryRestore(CoreGameManager __instance)
+    {
         {
             int id = __instance.GetInstanceID();
             if (appliedForInstanceId == id) return;   // 1個の CoreGameManager につき1回だけ
@@ -173,7 +209,6 @@ public static class ExternalItemSave
 
             MyPlugin.Log.LogInfo("[ItemSave] Restored " + restored + " mod item(s) from external file.");
         }
-        catch (Exception ex) { MyPlugin.Log.LogWarning("[ItemSave] Restore failed: " + ex.Message); }
     }
 
     // 空きスロットにだけ戻す。戻した個数を返す
