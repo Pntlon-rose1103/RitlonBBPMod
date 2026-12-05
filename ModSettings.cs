@@ -490,8 +490,6 @@ public static class ModSettings
                 if (t != null)
                 {
                     t.enabled = true; Color c = t.color; if (c.a < 1f) { c.a = 1f; t.color = c; }
-                    CanvasRenderer cr = g.GetComponent<CanvasRenderer>();
-                    if (cr != null) { cr.cull = false; cr.SetAlpha(1f); }
                 }
             }
         }
@@ -501,9 +499,9 @@ public static class ModSettings
             if (g == null) { st += " [destroyed]"; continue; }
             TMP_Text t = g.GetComponent<TMP_Text>();
             RectTransform r = g.GetComponent<RectTransform>();
-            st += " [" + g.name + " active=" + g.activeInHierarchy + " pos=" + (r != null ? r.anchoredPosition.ToString() : "?") + " text='" + (t != null ? t.text : "?") + "' color=" + (t != null ? t.color.ToString() : "?") + " world=" + g.transform.position + " lossy=" + g.transform.lossyScale + " size=" + (r != null ? r.sizeDelta.ToString() : "?") + " sibling=" + g.transform.GetSiblingIndex() + "/" + (g.transform.parent != null ? g.transform.parent.childCount : 0) + " layer=" + g.layer + " visible=" + (t != null ? t.isVisible.ToString() : "?") + " parentActive=" + (g.transform.parent != null && g.transform.parent.gameObject.activeInHierarchy) + "]";
+            st += " [" + g.name + " active=" + g.activeInHierarchy + " pos=" + (r != null ? r.anchoredPosition.ToString() : "?") + " text='" + (t != null ? t.text : "?") + "' color=" + (t != null ? t.color.ToString() : "?") + " world=" + g.transform.position + " lossy=" + g.transform.lossyScale + " size=" + (r != null ? r.sizeDelta.ToString() : "?") + " sibling=" + g.transform.GetSiblingIndex() + "/" + (g.transform.parent != null ? g.transform.parent.childCount : 0) + " layer=" + g.layer + " parentActive=" + (g.transform.parent != null && g.transform.parent.gameObject.activeInHierarchy) + "]";
         }
-        if (diffHead != null) st += " || HEAD world=" + diffHead.transform.position + " lossy=" + diffHead.transform.lossyScale + " sibling=" + diffHead.transform.GetSiblingIndex() + " layer=" + diffHead.gameObject.layer + " visible=" + diffHead.isVisible;
+        if (diffHead != null) st += " || HEAD world=" + diffHead.transform.position + " lossy=" + diffHead.transform.lossyScale + " sibling=" + diffHead.transform.GetSiblingIndex() + " layer=" + diffHead.gameObject.layer;
         MyPlugin.Log.LogInfo("[ModSettings] Difficulty buttons state:" + st);
     }
 
