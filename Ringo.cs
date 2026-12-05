@@ -25,6 +25,8 @@ public class Ringo : NPC, IClickable<int>
     public const float RETREAT_TIME = 10f;    // 接触後に離れる秒数
     public const float INSIDE_MOVE_TIME = 2f; // ドアに入ってから動く秒数
     public const float SCALE = 3.25f;
+    public const float CHASE_TIMEOUT = 50f;   // 発見から、この秒数以内に触れられなければ「見られても近づく」状態へ
+    public const float RUSH_TIME = 10f;       // 「見られても近づく」状態の秒数。この間に停電を起こせなければ再スポーン
 
     public bool IsFrozen;
     GameObject clickObj;
@@ -51,6 +53,43 @@ public class Ringo : NPC, IClickable<int>
             if (audSighted == null || audLoop == null) MyPlugin.Log.LogWarning("[Ringo] The Test sounds not found.");
         }
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] The Test sounds lookup failed: " + ex.Message); }
+    }
+
+    // ---- 再スポーン時の効果音（エンドレスモードでノートが再出現する時と同じ: Activity.audRespawn）----
+    static SoundObject audRespawn;
+    static void FindRespawnSound()
+    {
+        if (audRespawn != null) return;
+        try
+        {
+            FieldInfo f = AccessTools.Field(typeof(Activity), "audRespawn");
+            if (f == null) { MyPlugin.Log.LogWarning("[Ringo] Activity.audRespawn field not found."); return; }
+            foreach (Activity act in Resources.FindObjectsOfTypeAll<Activity>())
+            {
+                if (act == null) continue;
+                audRespawn = f.GetValue(act) as SoundObject;
+                if (audRespawn != null) break;
+            }
+            if (audRespawn == null) MyPlugin.Log.LogWarning("[Ringo] Notebook respawn sound not found.");
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Respawn sound lookup failed: " + ex.Message); }
+    }
+
+    // 消える前に、今いる場所で再スポーン音を鳴らす（Ringo 本体は移動するので、置き去りの一時オブジェクトで鳴らす）
+    void PlayRespawnSound()
+    {
+        try
+        {
+            FindRespawnSound();
+            if (audRespawn == null) return;
+            GameObject go = new GameObject("RingoRespawnSound");
+            go.transform.position = transform.position;
+            PropagatedAudioManager a = go.AddComponent<PropagatedAudioManager>();
+            a.audioDevice = go.AddComponent<AudioSource>();
+            a.PlaySingle(audRespawn);
+            Object.Destroy(go, 5f);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Respawn sound failed: " + ex.Message); }
     }
 
     PropagatedAudioManager MakeAud(string name)
@@ -122,10 +161,11 @@ public class Ringo : NPC, IClickable<int>
 
     // 潰れた Ringo に触れた時：潰れを解除して、プレイヤーから離れたランダムな場所へ移し、徘徊からやり直す
     const float RESPAWN_MIN_DISTANCE = 60f;
-    void RespawnRandomly()
+    public void RespawnRandomly()
     {
         Entity ent = GetComponent<Entity>();
         if (ent == null) return;
+        PlayRespawnSound(); // 消える前に鳴らす
         Vector3 playerPos = Singleton<CoreGameManager>.Instance != null ? Singleton<CoreGameManager>.Instance.GetPlayer(0).transform.position : Vector3.zero;
         Cell cell = null;
         for (int i = 0; i < 40; i++)
@@ -136,7 +176,7 @@ public class Ringo : NPC, IClickable<int>
             if ((c.CenterWorldPosition - playerPos).magnitude >= RESPAWN_MIN_DISTANCE) break; // なるべく離れた場所
         }
         if (cell == null) return;
-        try { ent.Unsquish(); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Unsquish failed: " + ex.Message); }
+        try { if (ent.Squished) ent.Unsquish(); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Unsquish failed: " + ex.Message); }
         ent.Teleport(cell.CenterWorldPosition);
         behaviorStateMachine.ChangeState(new RingoState_Wander(this));
         MyPlugin.Log.LogInfo($"[Ringo] Touched while squished. Respawned at {cell.CenterWorldPosition}.");
@@ -291,11 +331,13 @@ public class RingoState_Wander : NpcState, IEntityTrigger
 public class RingoState_Approach : NpcState, IEntityTrigger
 {
     Ringo ringo;
+    float elapsed; // プレイヤーを見つけて追跡を始めてからの秒数
     public RingoState_Approach(Ringo npc) : base(npc) { ringo = npc; }
 
     public override void Enter()
     {
         base.Enter();
+        elapsed = 0f;
         PlayerManager pm = (npc.ec.Players != null && npc.ec.Players.Length > 0) ? npc.ec.Players[0] : null;
         Vector3 t = pm != null ? pm.transform.position : npc.transform.position;
         ChangeNavigationState(new NavigationState_TargetPlayer(npc, 63, t));
@@ -314,7 +356,17 @@ public class RingoState_Approach : NpcState, IEntityTrigger
         // プレイヤーに見られている間は止まる。
         // ※ PlayerInSight() は「NPC がプレイヤーを見つけたか」なので逆。
         //   「プレイヤーの画面に自分が映っているか」は Looker.IsVisible（LookAtGuy などと同じ）
-        bool seen = npc.looker.IsVisible;
+        elapsed += Time.deltaTime;
+        // 発見から 50 秒以内に触れなかった → 10 秒間だけ、見られていても近づく
+        bool rush = elapsed >= Ringo.CHASE_TIMEOUT;
+        // その 10 秒でも停電を起こせなかった → 潰れている時と同じ再スポーン処理へ
+        if (elapsed >= Ringo.CHASE_TIMEOUT + Ringo.RUSH_TIME && !RingoDirector.BlackoutActive)
+        {
+            MyPlugin.Log.LogInfo("[Ringo] Chase timed out without a blackout. Respawning.");
+            ringo.RespawnRandomly();
+            return;
+        }
+        bool seen = !rush && npc.looker.IsVisible;
         ringo.SetSeenSound(seen);
         ringo.SetMoveSpeed(seen ? 0f : Ringo.SPEED);
         npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(pm.transform.position);
