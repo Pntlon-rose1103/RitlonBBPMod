@@ -11,6 +11,7 @@
   - **Moonstone**: Floor 1 / Floor 2 / Floor 3以降 ごとの必要個数（1〜5個）
   - **Characters**: Mr. Whistle・Kemoneko・Anubis・Mr. Kt・Biten・Minto・Ringo・Kagutsuchi・Mogigi それぞれの出現率（Off / 25 / 50 / 75 / 100%）
   - ※Level Studio で個数を指定したRingoは、その指定が優先される。
+- **MODアイテムの外部セーブ**: 「Save & Quit → 再開」で、持ち物とロッカー（緑）の中のMODアイテムが消える問題の対策。セーブ時に、MODアイテムの位置を外部ファイル（`RitlonBBPMod_SavedItems.txt`、ゲームのセーブと同じ persistentDataPath）に書き出し、再開時に、空いているスロットにだけ戻す。すでにアイテムが入っているスロットは触らず、シードが違うセーブ／新規ゲームには反映しない。
 
 ### 変更
 - **Waterbottle**: 消火できる炎・燃えているエレベーターを狙っている間（水が足りている時）は、カーソルが手の形になるように変更。

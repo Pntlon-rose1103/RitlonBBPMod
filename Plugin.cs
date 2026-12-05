@@ -77,6 +77,7 @@ public class MyPlugin : BaseUnityPlugin
         TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
         TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
         TryInstall("ModSettings", () => ModSettings.Install()); // OPTIONS の Ritlon ページ（難易度・出現設定）
+        TryInstall("ExternalItemSave", () => ExternalItemSave.Install(harmony)); // MODアイテムの外部セーブ
         TryInstall("FilledMapCarryOver", () => FilledMapCarryOver.Install(harmony));
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
