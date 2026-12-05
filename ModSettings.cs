@@ -487,7 +487,12 @@ public static class ModSettings
                 if (g == null) continue;
                 if (!g.activeSelf) g.SetActive(true);
                 TMP_Text t = g.GetComponent<TMP_Text>();
-                if (t != null) { t.enabled = true; Color c = t.color; if (c.a < 1f) { c.a = 1f; t.color = c; } }
+                if (t != null)
+                {
+                    t.enabled = true; Color c = t.color; if (c.a < 1f) { c.a = 1f; t.color = c; }
+                    CanvasRenderer cr = g.GetComponent<CanvasRenderer>();
+                    if (cr != null) { cr.cull = false; cr.SetAlpha(1f); }
+                }
             }
         }
         string st = "";
@@ -496,8 +501,9 @@ public static class ModSettings
             if (g == null) { st += " [destroyed]"; continue; }
             TMP_Text t = g.GetComponent<TMP_Text>();
             RectTransform r = g.GetComponent<RectTransform>();
-            st += " [" + g.name + " active=" + g.activeInHierarchy + " pos=" + (r != null ? r.anchoredPosition.ToString() : "?") + " text='" + (t != null ? t.text : "?") + "' parentActive=" + (g.transform.parent != null && g.transform.parent.gameObject.activeInHierarchy) + "]";
+            st += " [" + g.name + " active=" + g.activeInHierarchy + " pos=" + (r != null ? r.anchoredPosition.ToString() : "?") + " text='" + (t != null ? t.text : "?") + "' color=" + (t != null ? t.color.ToString() : "?") + " world=" + g.transform.position + " lossy=" + g.transform.lossyScale + " size=" + (r != null ? r.sizeDelta.ToString() : "?") + " sibling=" + g.transform.GetSiblingIndex() + "/" + (g.transform.parent != null ? g.transform.parent.childCount : 0) + " layer=" + g.layer + " visible=" + (t != null ? t.isVisible.ToString() : "?") + " parentActive=" + (g.transform.parent != null && g.transform.parent.gameObject.activeInHierarchy) + "]";
         }
+        if (diffHead != null) st += " || HEAD world=" + diffHead.transform.position + " lossy=" + diffHead.transform.lossyScale + " sibling=" + diffHead.transform.GetSiblingIndex() + " layer=" + diffHead.gameObject.layer + " visible=" + diffHead.isVisible;
         MyPlugin.Log.LogInfo("[ModSettings] Difficulty buttons state:" + st);
     }
 
@@ -535,6 +541,7 @@ public static class ModSettings
         GameObject hg = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
         hg.name = DIFF_LABEL_NAME;
         TMP_Text head = hg.GetComponent<TMP_Text>();
+        diffHead = head;
         RectTransform hrt = hg.GetComponent<RectTransform>();
         hrt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[0]);
         head.fontSize = ps.fontSize; // Play Style の見出しと同じ大きさ
@@ -598,8 +605,8 @@ public static class ModSettings
         tg.SetActive(false);
     }
 
-    static TMP_Text diffTip;
-    const float DIFF_BTN_Z = 2f;     // ボタンを手前へ出す量
+    static TMP_Text diffTip, diffHead;
+    const float DIFF_BTN_Z = 0f;     // ボタンを手前へ出す量
     const float DIFF_TIP_W = 170f;   // 説明文の幅
     static void ShowDiffTip(string name)
     {
