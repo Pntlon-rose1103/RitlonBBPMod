@@ -481,8 +481,20 @@ public static class ModSettings
             if (r == null || !c.gameObject.activeSelf) continue;
             float dy = r.anchoredPosition.y - psY;
             bool psRow = dy > -12f && dy < 45f;
-            bool challengesLabel = dy > -60f && dy < -25f && c.GetComponent<TMP_Text>() != null; // 「Challenges」の見出し（Play Style の列にそろえる）
-            if (psRow || challengesLabel) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; }
+            if (psRow) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; }
+        }
+        // 「Challenges」の見出し（Play Style の列にそろえる）。位置ではなく文字・キーで探す（階層が違っても見つかるように）
+        Transform root = parent.parent != null ? parent.parent : parent;
+        foreach (TMP_Text t in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (t == null || t == ps) continue;
+            TextLocalizer tl = t.GetComponent<TextLocalizer>();
+            string key = tl != null ? tl.key : null;
+            bool hit = (t.text != null && t.text.Trim().Equals("Challenges", StringComparison.OrdinalIgnoreCase))
+                    || (key != null && key.EndsWith("Challenges", StringComparison.OrdinalIgnoreCase));
+            if (!hit) continue;
+            RectTransform r = t.GetComponent<RectTransform>();
+            if (r != null) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; MyPlugin.Log.LogInfo("[ModSettings] Challenges label shifted: '" + t.gameObject.name + "'"); }
         }
         MyPlugin.Log.LogInfo("[ModSettings] Play Style row shifted: " + moved + " object(s).");
 
