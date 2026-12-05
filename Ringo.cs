@@ -113,11 +113,33 @@ public class Ringo : NPC, IClickable<int>
 
     public void OnTouch()
     {
-        if (IsSquished) return;               // 潰れている間は停電させない
+        if (IsSquished) { RespawnRandomly(); return; } // 潰れている間は停電させず、触れると消えてどこかに再スポーンする
         if (RingoDirector.BlackoutActive) return;
         RingoDirector dir = RingoDirector.Get(ec);
         dir.Begin(this);
         behaviorStateMachine.ChangeState(new RingoState_Retreat(this));
+    }
+
+    // 潰れた Ringo に触れた時：潰れを解除して、プレイヤーから離れたランダムな場所へ移し、徘徊からやり直す
+    const float RESPAWN_MIN_DISTANCE = 60f;
+    void RespawnRandomly()
+    {
+        Entity ent = GetComponent<Entity>();
+        if (ent == null) return;
+        Vector3 playerPos = Singleton<CoreGameManager>.Instance != null ? Singleton<CoreGameManager>.Instance.GetPlayer(0).transform.position : Vector3.zero;
+        Cell cell = null;
+        for (int i = 0; i < 40; i++)
+        {
+            Cell c = ec.RandomCell(false, false, true);
+            if (c == null) continue;
+            cell = c;
+            if ((c.CenterWorldPosition - playerPos).magnitude >= RESPAWN_MIN_DISTANCE) break; // なるべく離れた場所
+        }
+        if (cell == null) return;
+        try { ent.Unsquish(); } catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] Unsquish failed: " + ex.Message); }
+        ent.Teleport(cell.CenterWorldPosition);
+        behaviorStateMachine.ChangeState(new RingoState_Wander(this));
+        MyPlugin.Log.LogInfo($"[Ringo] Touched while squished. Respawned at {cell.CenterWorldPosition}.");
     }
 
     // 静止中だけクリックできるコライダーを付ける
