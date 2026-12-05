@@ -161,17 +161,87 @@ public static class ModSettings
     internal static bool InRun { get { return Singleton<CoreGameManager>.Instance != null; } }
     internal static void SyncLock()
     {
-        bool run = InRun;
+        CoreGameManager cgm = Singleton<CoreGameManager>.Instance;
+        bool run = cgm != null;
         if (run && !locked)
         {
+            int seed = cgm.Seed();
+            if (seed == 0) return; // シード未設定（周回の準備中）。まだ固定しない
             locked = true;
-            foreach (ModSetting st in All) st.LockedIndex = st.Index;
+            LockForRun(seed);
         }
         else if (!run && locked)
         {
             locked = false;
             foreach (ModSetting st in All) st.LockedIndex = -1;
         }
+    }
+
+    // ---- 周回ごとの設定を外部ファイルに保存する（やめて再開した時も、始めた時の設定で続けるため）----
+    //   ファイル: <persistentDataPath>/RitlonBBPMod_RunSettings.txt   形式: [シード] の下に  Section.Key=選択番号
+    //   周回のシード（CoreGameManager.Seed）は、その周回の間ずっと同じ。新しい周回は別のシードになる。
+    const string RUN_FILE = "RitlonBBPMod_RunSettings.txt";
+    const int RUN_KEEP = 8; // 保存しておく周回の数（古いものから消す）
+    static string RunFilePath { get { return System.IO.Path.Combine(Application.persistentDataPath, RUN_FILE); } }
+    static string SettingId(ModSetting st) { return st.Section + "." + st.Key; }
+
+    static void LockForRun(int seed)
+    {
+        var runs = new List<KeyValuePair<int, Dictionary<string, int>>>();
+        try
+        {
+            if (System.IO.File.Exists(RunFilePath))
+            {
+                Dictionary<string, int> cur = null;
+                foreach (string line in System.IO.File.ReadAllLines(RunFilePath))
+                {
+                    if (line.Length > 2 && line[0] == '[' && line[line.Length - 1] == ']')
+                    {
+                        int sd;
+                        if (int.TryParse(line.Substring(1, line.Length - 2), out sd)) { cur = new Dictionary<string, int>(); runs.Add(new KeyValuePair<int, Dictionary<string, int>>(sd, cur)); }
+                        else cur = null;
+                    }
+                    else if (cur != null)
+                    {
+                        int eq = line.IndexOf('='); int v;
+                        if (eq > 0 && int.TryParse(line.Substring(eq + 1), out v)) cur[line.Substring(0, eq)] = v;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] run file read failed: " + ex.Message); }
+
+        Dictionary<string, int> saved = null;
+        foreach (var kv in runs) if (kv.Key == seed) saved = kv.Value;
+
+        if (saved != null)
+        {
+            // 同じ周回の再開：始めた時の設定に戻す
+            foreach (ModSetting st in All)
+            {
+                int v;
+                st.LockedIndex = saved.TryGetValue(SettingId(st), out v) ? Mathf.Clamp(v, 0, st.Values.Length - 1) : st.Index;
+            }
+            MyPlugin.Log.LogInfo("[ModSettings] Resumed run: using the settings this run started with.");
+            return;
+        }
+
+        // 新しい周回：いまの設定で固定して、保存する
+        var snap = new Dictionary<string, int>();
+        foreach (ModSetting st in All) { st.LockedIndex = st.Index; snap[SettingId(st)] = st.Index; }
+        runs.Add(new KeyValuePair<int, Dictionary<string, int>>(seed, snap));
+        while (runs.Count > RUN_KEEP) runs.RemoveAt(0);
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in runs)
+            {
+                sb.AppendLine("[" + kv.Key + "]");
+                foreach (var e in kv.Value) sb.AppendLine(e.Key + "=" + e.Value);
+            }
+            System.IO.File.WriteAllText(RunFilePath, sb.ToString());
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] run file write failed: " + ex.Message); }
     }
 
     static bool bound;
