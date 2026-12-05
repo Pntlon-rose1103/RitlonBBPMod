@@ -471,8 +471,34 @@ public static class ModSettings
             if (parent == null) return;
             if (parent.Find(DIFF_LABEL_NAME) == null) BuildDifficultyColumn(__instance, ps, parent);
             RefreshDifficultyButtons();
+            // 画面を開く処理の途中でボタンが非表示にされることがあるため、数フレームあとにも表示し直し、状態をログに出す
+            MyPlugin.Instance.StartCoroutine(KeepDiffButtonsVisible());
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty UI failed: " + ex); }
+    }
+
+    static IEnumerator KeepDiffButtonsVisible()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            yield return null;
+            foreach (GameObject g in diffButtonObjects)
+            {
+                if (g == null) continue;
+                if (!g.activeSelf) g.SetActive(true);
+                TMP_Text t = g.GetComponent<TMP_Text>();
+                if (t != null) { t.enabled = true; Color c = t.color; if (c.a < 1f) { c.a = 1f; t.color = c; } }
+            }
+        }
+        string st = "";
+        foreach (GameObject g in diffButtonObjects)
+        {
+            if (g == null) { st += " [destroyed]"; continue; }
+            TMP_Text t = g.GetComponent<TMP_Text>();
+            RectTransform r = g.GetComponent<RectTransform>();
+            st += " [" + g.name + " active=" + g.activeInHierarchy + " pos=" + (r != null ? r.anchoredPosition.ToString() : "?") + " text='" + (t != null ? t.text : "?") + "' parentActive=" + (g.transform.parent != null && g.transform.parent.gameObject.activeInHierarchy) + "]";
+        }
+        MyPlugin.Log.LogInfo("[ModSettings] Difficulty buttons state:" + st);
     }
 
     static void BuildDifficultyColumn(HideSeekMenu menu, TMP_Text ps, Transform parent)
