@@ -135,6 +135,42 @@ public class ITM_Waterbottle : Item
         catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Extinguish click failed: " + ex.Message); }
     }
 
+    // ---------------- 消火できる炎を狙っている間は、カーソルを手にする ----------------
+    // PlayerClick.PostCameraUpdate はクリック可能な物を見ている時だけ HudManager.UpdateReticle(true)（手のカーソル）を呼ぶ。
+    // 炎にはコライダーが無くクリック可能物として扱われないので、その後ろで手を出す。
+    static FieldInfo fiSeesClickable = AccessTools.Field(typeof(PlayerClick), "seesClickable");
+
+    public static void ReticlePostfix(PlayerClick __instance)
+    {
+        try
+        {
+            if (Time.timeScale == 0f) return;
+            PlayerManager pm = fiClickPm != null ? fiClickPm.GetValue(__instance) as PlayerManager : null;
+            if (pm == null || pm.itm == null || pm.itm.items == null) return;
+            if (pm.plm != null && pm.plm.Entity != null && pm.plm.Entity.InteractionDisabled) return;
+
+            ItemManager itm = pm.itm;
+            int slot = itm.selectedItem;
+            if (slot < 0 || slot >= itm.items.Length) return;
+            int charges = GetCharges(itm.items[slot]);
+            if (charges < 0) return; // Waterbottle を持っていない
+
+            FireWall target = FindClickedFire(pm);
+            if (target == null && lastAimed != null && !lastAimed.Extinguished
+                && Time.unscaledTime - lastAimedTime <= GRACE_SECONDS)
+                target = lastAimed;
+            if (target == null) return;
+
+            int cost = FindElevatorGuard(target) != null ? ELEVATOR_COST : FIRE_COST;
+            if (charges < cost) return; // 水が足りない時は、手にしない（押しても消せないため）
+
+            HudManager hud = Singleton<CoreGameManager>.Instance.GetHud(pm.playerNumber);
+            if (hud != null) hud.UpdateReticle(true);
+            if (fiSeesClickable != null) fiSeesClickable.SetValue(__instance, true);
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Waterbottle] Reticle update failed: " + ex.Message); }
+    }
+
     // 視線の先（クリック位置）にある炎を探す。炎にはコライダーが無いので、
     // カメラのレイと炎のスプライト範囲(Bounds)の交差で判定する（到達距離はプレイヤーのクリック距離）。
     static FireWall FindClickedFire(PlayerManager pm)
@@ -329,6 +365,11 @@ public class ITM_Waterbottle : Item
         if (click != null)
             harmony.Patch(click, postfix: new HarmonyMethod(typeof(ITM_Waterbottle), nameof(ExtinguishClickPostfix)));
         else MyPlugin.Log.LogWarning("[Waterbottle] PlayerClick.Update not found");
+
+        MethodInfo cam = AccessTools.Method(typeof(PlayerClick), "PostCameraUpdate");
+        if (cam != null)
+            harmony.Patch(cam, postfix: new HarmonyMethod(typeof(ITM_Waterbottle), nameof(ReticlePostfix)));
+        else MyPlugin.Log.LogWarning("[Waterbottle] PlayerClick.PostCameraUpdate not found");
 
         MethodInfo pit = AccessTools.Method(typeof(PitstopGameManager), "BeginPlay");
         if (pit != null)

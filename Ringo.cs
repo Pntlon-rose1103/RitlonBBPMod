@@ -789,7 +789,7 @@ public class RingoDirector : MonoBehaviour
         }
     }
 
-    // ---- 生成に失敗した Moonstone を、Ringo が 2 秒おきに自分の足元へ設置する ----
+    // ---- 生成に失敗した Moonstone を、Ringo が 2 秒おきに自分の足元へ設置する（ワームホールの部屋の中を除く） ----
     const float PENDING_INTERVAL = 2f;
     int pendingStones;
     float pendingTimer;
@@ -799,6 +799,10 @@ public class RingoDirector : MonoBehaviour
         if (ringoObj == null) return; // Ringo がいない間は待つ
         pendingTimer -= Time.deltaTime;
         if (pendingTimer > 0f) return;
+
+        // ワームホールの部屋の中（プレイヤーが入れない）では設置しない。出るまで待つ
+        Cell here = ec.CellFromPosition(ringoObj.transform.position);
+        if (here == null || here.room == null || IsWormholeRoom(here.room)) return;
         pendingTimer = PENDING_INTERVAL;
 
         Pickup template = ITM_PartyHat.GetPickupTemplate();
