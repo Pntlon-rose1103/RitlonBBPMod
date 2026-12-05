@@ -47,7 +47,11 @@ public class ModSetting
             Entry.Value = Mathf.Clamp(value, 0, Values.Length - 1);
         }
     }
-    public float Value { get { return Values[Index]; } }
+    // ゲーム中（周回中）に OPTIONS で変えた値は、周回が終わるまで反映しない。
+    // LockedIndex >= 0 の間は、周回の開始時の値（ActiveIndex）をゲーム側に返す。Index は OPTIONS の表示・編集用。
+    public int LockedIndex = -1;
+    public int ActiveIndex { get { ModSettings.SyncLock(); return LockedIndex >= 0 ? Mathf.Clamp(LockedIndex, 0, Values.Length - 1) : Index; } }
+    public float Value { get { return Values[ActiveIndex]; } }
     public string ValueLabel { get { return Labels[Index]; } }
     public int PresetIndex(ModPreset p) { return p == ModPreset.Easy ? Easy : (p == ModPreset.Hard ? Hard : Normal); }
 }
@@ -148,6 +152,25 @@ public static class ModSettings
                 all = l.ToArray();
             }
             return all;
+        }
+    }
+
+    // ---- 周回中は設定を固定する（ゲームオーバー / クリア / 最初からやり直し＝メニューに戻るまで反映しない）----
+    static bool locked;
+    // 周回中か（CoreGameManager は、ゲームを始めてからメニューに戻るまで存在する）
+    internal static bool InRun { get { return Singleton<CoreGameManager>.Instance != null; } }
+    internal static void SyncLock()
+    {
+        bool run = InRun;
+        if (run && !locked)
+        {
+            locked = true;
+            foreach (ModSetting st in All) st.LockedIndex = st.Index;
+        }
+        else if (!run && locked)
+        {
+            locked = false;
+            foreach (ModSetting st in All) st.LockedIndex = -1;
         }
     }
 
@@ -287,8 +310,17 @@ public static class ModSettings
             catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] AddCategory failed: " + ex); }
         };
         CustomOptionsCore.OnMenuClose += (menu, handler) => Save();
+        // 周回の開始時に、その時点の設定を固定する（読み取りが遅れても、途中の変更が混ざらないように）
+        try
+        {
+            MethodInfo spawn = AccessTools.Method(typeof(CoreGameManager), "SpawnPlayers");
+            if (spawn != null) new Harmony("com.ritlon.bbpmod.settingslock").Patch(spawn, prefix: new HarmonyMethod(typeof(ModSettings), nameof(LockPrefix)));
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] lock patch failed: " + ex.Message); }
         MyPlugin.Log.LogInfo("[ModSettings] Options pages registered. Preset=" + CurrentPresetName());
     }
+
+    static void LockPrefix() { SyncLock(); }
 
     // 画面上のバー・数値・プリセット名を、いまの設定値に合わせる
     internal static void RefreshWidgets()
@@ -397,6 +429,8 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
         {
             for (int i = 0; i < rows.Length; i++) BuildRow(rows[i], firstRow + i);
             BuildResetButton();
+            if (ModSettings.InRun)
+                CreateText("RunNote", "Changes apply from the next run.", new Vector3(0f, ModSettings.RESET_Y - 24f, 0f), BaldiFonts.ComicSans12, TextAlignmentOptions.Center, new Vector2(240f, 16f), Color.black, false);
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] page build failed: " + ex); }
     }
