@@ -116,7 +116,7 @@ public static class ExternalItemSave
             if (locker != null) sb.AppendLine("lock=" + Encode(locker, table));
 
             File.WriteAllText(FilePath, sb.ToString());
-            MyPlugin.Log.LogInfo("[ItemSave] Saved mod items -> " + FilePath);
+            MyPlugin.Log.LogInfo("[ItemSave] Saved mod items -> " + FilePath + "\n" + sb.ToString().TrimEnd());
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ItemSave] Save failed: " + ex.Message); }
     }
@@ -169,7 +169,7 @@ public static class ExternalItemSave
             appliedForInstanceId = id;
 
             string path = FilePath;
-            if (!File.Exists(path)) return;
+            if (!File.Exists(path)) { MyPlugin.Log.LogInfo("[ItemSave] No external file yet. Nothing restored."); return; }
 
             Dictionary<string, string> kv = new Dictionary<string, string>();
             foreach (string line in File.ReadAllLines(path))
@@ -180,12 +180,15 @@ public static class ExternalItemSave
             int seed;
             if (!kv.ContainsKey("seed") || !int.TryParse(kv["seed"], out seed) || seed != __instance.Seed())
             {
-                MyPlugin.Log.LogInfo("[ItemSave] Seed mismatch (different save / new game). Nothing restored.");
+                MyPlugin.Log.LogInfo("[ItemSave] Seed mismatch (file=" + (kv.ContainsKey("seed") ? kv["seed"] : "none") + ", game=" + __instance.Seed() + "). Nothing restored.");
                 return;
             }
 
             Dictionary<string, ItemObject> table = BuildModItemTable();
             int restored = 0;
+            string curLocker = "(none)";
+            { ItemObject[] cl = fiLocker != null ? fiLocker.GetValue(__instance) as ItemObject[] : null; if (cl != null) curLocker = Encode(cl, table); }
+            MyPlugin.Log.LogInfo("[ItemSave] Restoring. Locker now: " + curLocker + " / file: " + (kv.ContainsKey("lock") ? kv["lock"] : "(none)"));
 
             PlayerManager[] players = fiPlayers != null ? fiPlayers.GetValue(__instance) as PlayerManager[] : null;
             if (players != null)
