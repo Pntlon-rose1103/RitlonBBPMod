@@ -446,9 +446,10 @@ public static class ModSettings
     const string DIFF_LABEL_NAME = "RitlonDifficultyLabel";
     const float PS_SHIFT_X = -70f;       // Play Style の文字・矢印を左へずらす量
     const float DIFF_COL_DX = 205f;      // ずらしたあとの Normal の文字から、難易度の列までの右への距離
-    const float DIFF_BTN_SCALE = 0.45f;  // ボタンの大きさ（Start New Game のボタンを複製して縮小）
+    const float DIFF_BTN_FONT = 0.75f;   // ボタンの文字の大きさ（Play Style の文字に対する割合）
+    const float DIFF_BTN_W = 110f, DIFF_BTN_H = 22f; // ボタンの当たり判定の大きさ
     static readonly string[] DIFF_NAMES = { "Easy", "Normal", "Hard", "Custom" };
-    static readonly float[] DIFF_DY = { 40f, 16f, -4f, -24f, -44f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
+    static readonly float[] DIFF_DY = { 32f, 4f, -20f, -44f, -68f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
     static readonly List<TMP_Text> diffButtonTexts = new List<TMP_Text>();
 
     static void HideSeekMenuPostfix(HideSeekMenu __instance)
@@ -489,50 +490,42 @@ public static class ModSettings
         TMP_Text head = hg.GetComponent<TMP_Text>();
         RectTransform hrt = hg.GetComponent<RectTransform>();
         hrt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[0]);
-        head.fontSize = ps.fontSize * 0.7f;
+        head.fontSize = ps.fontSize; // Play Style の見出しと同じ大きさ
         head.enableWordWrapping = false;
         head.overflowMode = TextOverflowModes.Overflow;
         head.alignment = TextAlignmentOptions.Center;
         head.text = "Difficulty";
 
-        // 3. ボタン（Start New Game のボタンを複製）
-        StandardMenuButton template = FindTemplateButton(menu, parent);
+        // 3. 文字兼ボタン（Play Style の文字を複製し、ボタンにする。カーソルを合わせると下線が出る）
         diffButtonTexts.Clear();
-        if (template == null) { MyPlugin.Log.LogWarning("[ModSettings] Template button not found; difficulty buttons not added."); return; }
-        FieldInfo fiText = typeof(StandardMenuButton).GetField("text", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
         for (int i = 0; i < DIFF_NAMES.Length; i++)
         {
             string name = DIFF_NAMES[i];
-            GameObject go = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
+            GameObject go = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
             go.name = "RitlonDiff_" + name;
             foreach (TextLocalizer tl in go.GetComponentsInChildren<TextLocalizer>(true)) UnityEngine.Object.DestroyImmediate(tl);
-            StandardMenuButton btn = go.GetComponent<StandardMenuButton>();
-            foreach (FieldInfo f in typeof(StandardMenuButton).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-                if (f.FieldType == typeof(UnityEvent)) f.SetValue(btn, new UnityEvent());
-            FieldInfo fiTr = typeof(StandardMenuButton).GetField("transitionOnPress", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (fiTr != null && fiTr.FieldType == typeof(bool)) fiTr.SetValue(btn, false);
+            TMP_Text tmp = go.GetComponent<TMP_Text>();
+            tmp.fontSize = ps.fontSize * DIFF_BTN_FONT;
+            tmp.enableWordWrapping = false;
+            tmp.overflowMode = TextOverflowModes.Overflow;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.raycastTarget = true;
+            tmp.text = name;
             RectTransform rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = psRt.anchorMin; rt.anchorMax = psRt.anchorMax; rt.pivot = psRt.pivot;
+            rt.sizeDelta = new Vector2(DIFF_BTN_W, DIFF_BTN_H);
             rt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[i + 1]);
-            rt.localScale = rt.localScale * DIFF_BTN_SCALE;
-            TMP_Text tmp = fiText != null ? fiText.GetValue(btn) as TMP_Text : go.GetComponentInChildren<TMP_Text>(true);
-            if (tmp == null) tmp = go.GetComponentInChildren<TMP_Text>(true);
-            if (tmp != null) { tmp.enableWordWrapping = false; tmp.overflowMode = TextOverflowModes.Overflow; tmp.alignment = TextAlignmentOptions.Center; tmp.text = name; diffButtonTexts.Add(tmp); }
-            else diffButtonTexts.Add(null);
+            StandardMenuButton btn = go.ConvertToButton<StandardMenuButton>(true);
+            btn.underlineOnHigh = true;
+            if (go.GetComponent<Collider>() == null)
+            {
+                BoxCollider bc = go.AddComponent<BoxCollider>();
+                bc.size = new Vector3(DIFF_BTN_W, DIFF_BTN_H, 1f);
+            }
             string captured = name;
             btn.OnPress.AddListener(() => OnDifficultyButton(captured, menu));
+            diffButtonTexts.Add(tmp);
             go.SetActive(true);
         }
-    }
-
-    static StandardMenuButton FindTemplateButton(HideSeekMenu menu, Transform parent)
-    {
-        FieldInfo fi = AccessTools.Field(typeof(HideSeekMenu), "mainNew");
-        object o = fi != null ? fi.GetValue(menu) : null;
-        Component c = o as Component;
-        StandardMenuButton b = c != null ? c.GetComponentInChildren<StandardMenuButton>(true) : null;
-        if (b == null) b = parent.GetComponentInChildren<StandardMenuButton>(true);
-        return b;
     }
 
     static void OnDifficultyButton(string name, HideSeekMenu menu)
