@@ -446,10 +446,10 @@ public static class ModSettings
     const string DIFF_LABEL_NAME = "RitlonDifficultyLabel";
     const float PS_SHIFT_X = -70f;       // Play Style の文字・矢印を左へずらす量
     const float DIFF_COL_DX = 205f;      // ずらしたあとの Normal の文字から、難易度の列までの右への距離
-    const float DIFF_BTN_FONT = 0.75f;   // ボタンの文字の大きさ（Play Style の文字に対する割合）
-    const float DIFF_BTN_W = 110f, DIFF_BTN_H = 22f; // ボタンの当たり判定の大きさ
+    const float DIFF_BTN_FONT = 1.0f;    // ボタンの文字の大きさ（Play Style の文字に対する割合）
+    const float DIFF_BTN_W = 120f, DIFF_BTN_H = 28f; // ボタンの当たり判定の大きさ
     static readonly string[] DIFF_NAMES = { "Easy", "Normal", "Hard", "Custom" };
-    static readonly float[] DIFF_DY = { 32f, 4f, -20f, -44f, -68f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
+    static readonly float[] DIFF_DY = { 32f, 2f, -26f, -54f, -82f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
     static readonly List<TMP_Text> diffButtonTexts = new List<TMP_Text>();
 
     static void HideSeekMenuPostfix(HideSeekMenu __instance)
@@ -473,14 +473,16 @@ public static class ModSettings
         RectTransform psRt = ps.GetComponent<RectTransform>();
         float psY = psRt.anchoredPosition.y;
 
-        // 1. Play Style の見出し・文字・矢印（Normal の文字と同じ高さか、その少し上にあるもの）を左へずらす
+        // 1. Play Style の見出し・文字・矢印（Normal の文字と同じ高さか、その少し上にあるもの）と、Challenges の見出しを左へずらす
         int moved = 0;
         foreach (Transform c in parent)
         {
             RectTransform r = c as RectTransform;
             if (r == null || !c.gameObject.activeSelf) continue;
             float dy = r.anchoredPosition.y - psY;
-            if (dy > -12f && dy < 45f) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; }
+            bool psRow = dy > -12f && dy < 45f;
+            bool challengesLabel = dy > -60f && dy < -25f && c.GetComponent<TMP_Text>() != null; // 「Challenges」の見出し（Play Style の列にそろえる）
+            if (psRow || challengesLabel) { r.anchoredPosition += new Vector2(PS_SHIFT_X, 0f); moved++; }
         }
         MyPlugin.Log.LogInfo("[ModSettings] Play Style row shifted: " + moved + " object(s).");
 
