@@ -2,6 +2,13 @@
 
 ## v1.1.5
 
+### 追加
+- **難易度設定（OPTIONS画面に「Ritlon」ページを追加）**: Easy / Normal / Hard のプリセット選択と、細かい設定の両方に対応。Normal が既定値（従来の挙動）。「Reset to Default」ボタンで全設定を既定値に戻せる。設定は BepInEx の Config（.cfg）にも保存される。
+  - **Ringo**: 速さ（x0.50〜x1.50）／追跡タイムアウト（Off・30〜120秒）／見られても近づく時間（5〜20秒）／Moonstone 1個あたりの鈍化（0〜25%）
+  - **Moonstone**: Floor 1 / Floor 2 / Floor 3以降 ごとの必要個数（1〜5個）
+  - **Characters**: Mr. Whistle・Kemoneko・Anubis・Mr. Kt・Biten・Minto・Ringo・Kagutsuchi・Mogigi それぞれの出現率（Off / 25 / 50 / 75 / 100%）
+  - ※Level Studio で個数を指定したRingoは、その指定が優先される。
+
 ### 変更
 - **Waterbottle**: 消火できる炎・燃えているエレベーターを狙っている間（水が足りている時）は、カーソルが手の形になるように変更。
 - **Ringo**: 潰れているRingoに触れると、Ringoが消えて、プレイヤーから離れたランダムな場所に再スポーンするように変更（停電は起きない）。

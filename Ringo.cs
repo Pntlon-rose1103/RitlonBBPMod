@@ -26,8 +26,9 @@ public class Ringo : NPC, IClickable<int>
     public const float INSIDE_MOVE_TIME = 0.5f; // ドアに入ってから動く秒数
     public const float INSIDE_SPEED_RATE = 1f / 3f; // 静止前のこの間は、動きを遅くする（通常の 1/3）
     public const float SCALE = 3.25f;
-    public const float CHASE_TIMEOUT = 50f;   // 発見から、この秒数以内に触れられなければ「見られても近づく」状態へ
-    public const float RUSH_TIME = 10f;       // 「見られても近づく」状態の秒数。この間に停電を起こせなければ再スポーン
+    // 速さは OPTIONS の設定（Ringo Speed）で倍率が掛かる
+    public static float CurSpeed { get { return SPEED * ModSettings.RingoSpeedMult; } }
+    public static float CurWanderSpeed { get { return WANDER_SPEED * ModSettings.RingoSpeedMult; } }
 
     public bool IsFrozen;
     GameObject clickObj;
@@ -131,7 +132,7 @@ public class Ringo : NPC, IClickable<int>
         base.Initialize();
         IsFrozen = false;
         RingoDirector.Get(ec);
-        SetMoveSpeed(WANDER_SPEED);
+        SetMoveSpeed(CurWanderSpeed);
         behaviorStateMachine.ChangeState(new RingoState_Wander(this)); // 最初は適当に徘徊し、プレイヤーを見つけたら追跡へ
     }
 
@@ -307,7 +308,7 @@ public class RingoState_Wander : NpcState, IEntityTrigger
     public override void Enter()
     {
         base.Enter();
-        ringo.SetMoveSpeed(Ringo.WANDER_SPEED);
+        ringo.SetMoveSpeed(Ringo.CurWanderSpeed);
         ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
     }
 
@@ -358,10 +359,11 @@ public class RingoState_Approach : NpcState, IEntityTrigger
         // ※ PlayerInSight() は「NPC がプレイヤーを見つけたか」なので逆。
         //   「プレイヤーの画面に自分が映っているか」は Looker.IsVisible（LookAtGuy などと同じ）
         elapsed += Time.deltaTime;
-        // 発見から 50 秒以内に触れなかった → 10 秒間だけ、見られていても近づく
-        bool rush = elapsed >= Ringo.CHASE_TIMEOUT;
-        // その 10 秒でも停電を起こせなかった → 潰れている時と同じ再スポーン処理へ
-        if (elapsed >= Ringo.CHASE_TIMEOUT + Ringo.RUSH_TIME && !RingoDirector.BlackoutActive)
+        // 発見から chaseTimeout 秒以内に触れなかった → rushTime 秒間だけ、見られていても近づく（時間は OPTIONS の設定。Off なら無効）
+        float chaseTimeout = ModSettings.ChaseTimeoutSeconds;
+        bool rush = elapsed >= chaseTimeout;
+        // その rushTime 秒でも停電を起こせなかった → 潰れている時と同じ再スポーン処理へ
+        if (elapsed >= chaseTimeout + ModSettings.RushSeconds && !RingoDirector.BlackoutActive)
         {
             MyPlugin.Log.LogInfo("[Ringo] Chase timed out without a blackout. Respawning.");
             ringo.RespawnRandomly();
@@ -369,7 +371,7 @@ public class RingoState_Approach : NpcState, IEntityTrigger
         }
         bool seen = !rush && npc.looker.IsVisible;
         ringo.SetSeenSound(seen);
-        ringo.SetMoveSpeed(seen ? 0f : Ringo.SPEED);
+        ringo.SetMoveSpeed(seen ? 0f : Ringo.CurSpeed);
         npc.behaviorStateMachine.CurrentNavigationState.UpdatePosition(pm.transform.position);
     }
 
@@ -411,7 +413,7 @@ public class RingoState_Retreat : NpcState
     public override void Enter()
     {
         base.Enter();
-        ringo.SetMoveSpeed(Ringo.SPEED);
+        ringo.SetMoveSpeed(Ringo.CurSpeed);
         timer = Ringo.RETREAT_TIME;
         PlayerManager pm = (npc.ec.Players != null && npc.ec.Players.Length > 0) ? npc.ec.Players[0] : null;
         if (pm != null && pm.DijkstraMap != null)
@@ -444,7 +446,7 @@ public class RingoState_Retreat : NpcState
             {
                 phase = Phase.Inside;
                 timer = Ringo.INSIDE_MOVE_TIME;
-                ringo.SetMoveSpeed(Ringo.SPEED * Ringo.INSIDE_SPEED_RATE); // 静止前の動きは遅く
+                ringo.SetMoveSpeed(Ringo.CurSpeed * Ringo.INSIDE_SPEED_RATE); // 静止前の動きは遅く
                 ChangeNavigationState(new NavigationState_WanderRandom(npc, 0));
             }
         }
@@ -486,7 +488,7 @@ public class RingoState_Retreat : NpcState
         target = inside;
         phase = Phase.ToDoor;
         lastRemain = float.MaxValue; stuck = 0f; checkTimer = 0f;
-        ringo.SetMoveSpeed(Ringo.SPEED);
+        ringo.SetMoveSpeed(Ringo.CurSpeed);
         ChangeNavigationState(new NavigationState_TargetPosition(npc, 63, target));
         MyPlugin.Log.LogInfo("[Ringo] Heading into the nearest door.");
     }
@@ -514,7 +516,6 @@ public class RingoDirector : MonoBehaviour
     public int StoneTotal { get { return total; } }
     public int Delivered;               // Ringo に渡した Moonstone の数
 
-    const float SLOW_PER_STONE = 0.15f;
     const float SHIFT_STEP = 0.5f;      // 重なっていた時に、x と z を交互にずらす量
     const int SHIFT_STEPS = 40;         // 最大でずらす回数（x・z 合わせて。各軸で最大 10）
     const float ITEM_CLEARANCE = 3f;    // 他のアイテムとの最小距離（水平方向）
@@ -765,7 +766,7 @@ public class RingoDirector : MonoBehaviour
             if (sc != null) level = sc.levelNo;
         }
         catch { }
-        return level <= 0 ? 1 : (level == 1 ? 2 : 3);
+        return ModSettings.StonesForLevel(level);
     }
 
     // ---- Moonstone をフロアに生成（マップに矢印アイコン） ----
@@ -1068,7 +1069,7 @@ public class RingoDirector : MonoBehaviour
             if (burden != null) { player.Am.moveMods.Remove(burden); burden = null; }
             return;
         }
-        float mult = Mathf.Max(0.1f, 1f - SLOW_PER_STONE * n);
+        float mult = Mathf.Max(0.1f, 1f - ModSettings.SlowPerStone * n);
         if (burden == null)
         {
             burden = new MovementModifier(Vector3.zero, mult);

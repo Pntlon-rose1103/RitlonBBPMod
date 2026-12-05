@@ -76,6 +76,7 @@ public class MyPlugin : BaseUnityPlugin
         TryInstall("LoungeGirl", () => LoungeGirl.Install(harmony));
         TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
         TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
+        TryInstall("ModSettings", () => ModSettings.Install()); // OPTIONS の Ritlon ページ（難易度・出現設定）
         TryInstall("FilledMapCarryOver", () => FilledMapCarryOver.Install(harmony));
 
         // ---- LocalizationManager.GetLocalizedText への手動パッチ登録 ----
@@ -174,33 +175,33 @@ public class MyPlugin : BaseUnityPlugin
                     AddForcedItemToObj(lvlObj, "ACola");
 
                     // MrWhistle
-                    AddForcedNpcToObj(lvlObj, "MrWhistle");
+                    AddForcedNpcIfRolled(lvlObj, "MrWhistle");
 
                     // Kemoneko
-                    AddForcedNpcToObj(lvlObj, "Kemoneko");
+                    AddForcedNpcIfRolled(lvlObj, "Kemoneko");
 
                     // Anubis
                     if (allowMidTierNpcs)
-                        AddForcedNpcToObj(lvlObj, "Anubis");
+                        AddForcedNpcIfRolled(lvlObj, "Anubis");
 
                     // MrKtPlayer
                     if (allowMidTierNpcs)
-                        AddForcedNpcToObj(lvlObj, "MrKtPlayer");
+                        AddForcedNpcIfRolled(lvlObj, "MrKtPlayer");
 
                     // Biten
                     if (allowHighTierNpcs)
-                        AddForcedNpcToObj(lvlObj, "Biten");
+                        AddForcedNpcIfRolled(lvlObj, "Biten");
 
                     // Minto
                     if (allowHighTierNpcs)
-                        AddForcedNpcToObj(lvlObj, "Minto");
+                        AddForcedNpcIfRolled(lvlObj, "Minto");
 
                     // Ringo: 全フロア
-                    AddForcedNpcToObj(lvlObj, "Ringo");
+                    AddForcedNpcIfRolled(lvlObj, "Ringo");
 
                     // Kagutsuchi: F3以降
                     if (allowHighTierNpcs)
-                        AddForcedNpcToObj(lvlObj, "Kagutsuchi");
+                        AddForcedNpcIfRolled(lvlObj, "Kagutsuchi");
                 }
 
                 // Mogigi: 中盤以降のフロア限定。F2(floorNum=1)=3体、F3以降(floorNum>=2)=5体。
@@ -210,7 +211,8 @@ public class MyPlugin : BaseUnityPlugin
                 //   それぞれに1体ずつ（重複チェックあり）スポーンさせる方式に変更。
                 if (allowMidTierNpcs)
                 {
-                    int mogigiCount = (floorNum == 1) ? 3 : 5;
+                    // OPTIONS の設定（Characters）で、このフロアに出すかどうかを抽選する
+                    int mogigiCount = ModSettings.RollNpc("Mogigi") ? ((floorNum == 1) ? 3 : 5) : 0;
                     var mogigiTargets = levelObjects
                         .OrderBy(_ => UnityEngine.Random.value)
                         .Take(mogigiCount);
@@ -511,6 +513,17 @@ public class MyPlugin : BaseUnityPlugin
     }
 
     // NPC を LevelObject に追加（重複チェックあり）
+    // OPTIONS の設定（Characters）の出現率で抽選して、当たった時だけ追加する（100% は常に追加、Off は追加しない）
+    static void AddForcedNpcIfRolled(LevelObject lvlObj, string enumName)
+    {
+        if (!ModSettings.RollNpc(enumName))
+        {
+            Log.LogInfo($"[AddForcedNpc] {enumName} skipped by setting (chance={ModSettings.NpcChance(enumName):P0}) for {lvlObj.name}.");
+            return;
+        }
+        AddForcedNpcToObj(lvlObj, enumName);
+    }
+
     static void AddForcedNpcToObj(LevelObject lvlObj, string enumName)
     {
         Character ch = EnumExtensions.GetFromExtendedName<Character>(enumName);

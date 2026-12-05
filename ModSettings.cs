@@ -1,0 +1,382 @@
+using BepInEx.Configuration;
+using HarmonyLib;
+using MTM101BaldAPI;
+using MTM101BaldAPI.OptionsAPI;
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+
+// =====================================================================
+// Mod の難易度・出現設定
+//   ・OPTIONS 画面に「Ritlon」ページを追加（MTM101BaldAPI の OptionsAPI を使用）
+//       - Difficulty : Easy / Normal / Hard のプリセット選択、全設定のリセット
+//       - Ringo      : 速さ・追跡タイムアウト・Moonstone 1個あたりの鈍化
+//       - Moonstone  : フロアごとの Moonstone の個数
+//       - Characters : Mod キャラクターごとの出現率（Off / 25 / 50 / 75 / 100%）
+//   ・値は BepInEx の Config（.cfg）にも保存される。設定は「選択肢の番号」で保存される
+//   ・Normal = 既定値 = 従来の挙動
+// 設定値を使う側は ModSettings.RingoSpeedMult などのプロパティを読むだけでよい。
+// =====================================================================
+public enum ModPreset { Easy, Normal, Hard }
+
+// 1つの設定項目：選択肢（Values / Labels）のうち、どれを選んでいるかを番号で持つ
+public class ModSetting
+{
+    public readonly string Section, Key, Label, Tip;
+    public readonly float[] Values;
+    public readonly string[] Labels;
+    public readonly int Easy, Normal, Hard; // 各プリセットでの選択番号
+    public ConfigEntry<int> Entry;
+
+    public ModSetting(string section, string key, string label, string tip, float[] values, string[] labels, int easy, int normal, int hard)
+    {
+        Section = section; Key = key; Label = label; Tip = tip; Values = values; Labels = labels;
+        Easy = easy; Normal = normal; Hard = hard;
+    }
+
+    public int Index
+    {
+        get { return Entry != null ? Mathf.Clamp(Entry.Value, 0, Values.Length - 1) : Normal; }
+        set
+        {
+            if (Entry == null) return;
+            Entry.Value = Mathf.Clamp(value, 0, Values.Length - 1);
+        }
+    }
+    public float Value { get { return Values[Index]; } }
+    public string ValueLabel { get { return Labels[Index]; } }
+    public int PresetIndex(ModPreset p) { return p == ModPreset.Easy ? Easy : (p == ModPreset.Hard ? Hard : Normal); }
+}
+
+public static class ModSettings
+{
+    // ---- 選択肢の共通セット ----
+    static readonly float[] CHANCE_V = { 0f, 0.25f, 0.5f, 0.75f, 1f };
+    static readonly string[] CHANCE_L = { "Off", "25%", "50%", "75%", "100%" };
+    static readonly float[] STONE_V = { 1, 2, 3, 4, 5 };
+    static readonly string[] STONE_L = { "1", "2", "3", "4", "5" };
+
+    // ---- Ringo ----
+    public static readonly ModSetting RingoSpeed = new ModSetting("Ringo", "RingoSpeed", "Ringo Speed", "How fast Ringo walks and chases.",
+        new[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f }, new[] { "x0.50", "x0.75", "x1.00", "x1.25", "x1.50" }, 1, 2, 3);
+    // 0 = Off（タイムアウトなし）。単位は秒
+    public static readonly ModSetting ChaseTimeout = new ModSetting("Ringo", "ChaseTimeout", "Chase Timeout", "If Ringo can't touch you within this time, she starts approaching even while you look at her. Off = never.",
+        new[] { 0f, 30f, 50f, 80f, 120f }, new[] { "Off", "30s", "50s", "80s", "120s" }, 0, 2, 1);
+    public static readonly ModSetting RushTime = new ModSetting("Ringo", "RushTime", "Rush Time", "How long Ringo approaches even while watched. If she fails to cause a blackout, she respawns.",
+        new[] { 5f, 10f, 15f, 20f }, new[] { "5s", "10s", "15s", "20s" }, 0, 1, 2);
+    public static readonly ModSetting StoneSlow = new ModSetting("Ringo", "StoneSlow", "Moonstone Slowdown", "How much each Moonstone you carry slows you down.",
+        new[] { 0f, 0.05f, 0.10f, 0.15f, 0.20f, 0.25f }, new[] { "0%", "5%", "10%", "15%", "20%", "25%" }, 2, 3, 4);
+
+    // ---- Moonstone の個数（フロアごと）----
+    public static readonly ModSetting StonesF1 = new ModSetting("Moonstone", "StonesFloor1", "Floor 1", "Moonstones needed to restore the power on Floor 1.",
+        STONE_V, STONE_L, 0, 0, 1);
+    public static readonly ModSetting StonesF2 = new ModSetting("Moonstone", "StonesFloor2", "Floor 2", "Moonstones needed to restore the power on Floor 2.",
+        STONE_V, STONE_L, 0, 1, 2);
+    public static readonly ModSetting StonesF3 = new ModSetting("Moonstone", "StonesFloor3Plus", "Floor 3+", "Moonstones needed to restore the power on Floor 3 and later.",
+        STONE_V, STONE_L, 1, 2, 3);
+
+    // ---- キャラクターの出現率（enumName = AddForcedNpcToObj に渡す名前）----
+    public static readonly ModSetting[] Characters =
+    {
+        Chara("MrWhistle",  "Mr. Whistle", 4, 4, 4),
+        Chara("Kemoneko",   "Kemoneko",    4, 4, 4),
+        Chara("Anubis",     "Anubis",      3, 4, 4),
+        Chara("MrKtPlayer", "Mr. Kt",      3, 4, 4),
+        Chara("Biten",      "Biten",       2, 4, 4),
+        Chara("Minto",      "Minto",       2, 4, 4),
+        Chara("Ringo",      "Ringo",       3, 4, 4),
+        Chara("Kagutsuchi", "Kagutsuchi",  2, 4, 4),
+        Chara("Mogigi",     "Mogigi",      2, 4, 4),
+    };
+
+    static ModSetting Chara(string enumName, string label, int easy, int normal, int hard)
+    {
+        return new ModSetting("Characters", enumName, label, "Chance that " + label + " appears on a floor (Off = never).", CHANCE_V, CHANCE_L, easy, normal, hard);
+    }
+
+    static ModSetting[] all;
+    public static ModSetting[] All
+    {
+        get
+        {
+            if (all == null)
+            {
+                var l = new List<ModSetting> { RingoSpeed, ChaseTimeout, RushTime, StoneSlow, StonesF1, StonesF2, StonesF3 };
+                l.AddRange(Characters);
+                all = l.ToArray();
+            }
+            return all;
+        }
+    }
+
+    static bool bound;
+    static void EnsureBound()
+    {
+        if (bound) return;
+        bound = true;
+        try
+        {
+            ConfigFile cfg = MyPlugin.Instance.Config;
+            foreach (ModSetting s in All)
+            {
+                string desc = s.Tip + "  Choices (0-" + (s.Values.Length - 1) + "): " + string.Join(" / ", s.Labels) + "  [default " + s.Labels[s.Normal] + "]";
+                s.Entry = cfg.Bind("Difficulty." + s.Section, s.Key, s.Normal, new ConfigDescription(desc, new AcceptableValueRange<int>(0, s.Values.Length - 1)));
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] Config bind failed: " + ex.Message); }
+    }
+
+    // ---- ゲーム側から読む値（未初期化でも既定値を返す）----
+    public static float RingoSpeedMult { get { EnsureBound(); return RingoSpeed.Value; } }
+    public static float ChaseTimeoutSeconds { get { EnsureBound(); float v = ChaseTimeout.Value; return v <= 0f ? float.PositiveInfinity : v; } }
+    public static float RushSeconds { get { EnsureBound(); return RushTime.Value; } }
+    public static float SlowPerStone { get { EnsureBound(); return StoneSlow.Value; } }
+
+    // levelNo: 0 = Floor 1, 1 = Floor 2, 2以降 = Floor 3+
+    public static int StonesForLevel(int levelNo)
+    {
+        EnsureBound();
+        ModSetting s = levelNo <= 0 ? StonesF1 : (levelNo == 1 ? StonesF2 : StonesF3);
+        return Mathf.Max(1, Mathf.RoundToInt(s.Value));
+    }
+
+    public static float NpcChance(string enumName)
+    {
+        EnsureBound();
+        foreach (ModSetting s in Characters) if (s.Key == enumName) return s.Value;
+        return 1f;
+    }
+
+    // このフロアに出すかどうかの抽選（100% は常に true、Off は常に false）
+    public static bool RollNpc(string enumName)
+    {
+        float c = NpcChance(enumName);
+        if (c >= 1f) return true;
+        if (c <= 0f) return false;
+        return UnityEngine.Random.value < c;
+    }
+
+    // ---- プリセット ----
+    public static void ApplyPreset(ModPreset p)
+    {
+        EnsureBound();
+        foreach (ModSetting s in All) s.Index = s.PresetIndex(p);
+        Save();
+        RefreshWidgets();
+    }
+
+    public static void ResetToDefault() { ApplyPreset(ModPreset.Normal); }
+
+    // いまの設定がどのプリセットと一致するか（どれとも違えば Custom）
+    public static string CurrentPresetName()
+    {
+        EnsureBound();
+        foreach (ModPreset p in new[] { ModPreset.Easy, ModPreset.Normal, ModPreset.Hard })
+        {
+            bool match = true;
+            foreach (ModSetting s in All) if (s.Index != s.PresetIndex(p)) { match = false; break; }
+            if (match) return p.ToString();
+        }
+        return "Custom";
+    }
+
+    internal static void Save()
+    {
+        try { MyPlugin.Instance.Config.Save(); } catch { }
+    }
+
+    // =================================================================
+    // OPTIONS 画面
+    // =================================================================
+    // ---- レイアウト（実機で見ながら調整する用）----
+    internal const float TOP_Y = 105f;      // 最初の行の高さ
+    internal const float ROW_STEP = 30f;    // 行の間隔
+    internal const float LABEL_X = -105f;   // ラベル（中心）
+    internal const float LABEL_W = 170f;
+    internal const float BARS_X = 40f;      // バー
+    internal const float VALUE_X = 160f;    // 現在値の文字
+    internal const float VALUE_W = 70f;
+    internal const float RESET_Y = -125f;   // 「Reset」ボタンの高さ
+
+    internal class Widget
+    {
+        public ModSetting S;
+        public AdjustmentBars Bars;
+        public TextMeshProUGUI ValueText;
+    }
+    internal static readonly List<Widget> widgets = new List<Widget>();
+    internal static readonly List<TextMeshProUGUI> presetLabels = new List<TextMeshProUGUI>();
+    internal static readonly FieldInfo fiVal = AccessTools.Field(typeof(AdjustmentBars), "val");
+    internal static readonly MethodInfo miUpdateBars = AccessTools.Method(typeof(AdjustmentBars), "UpdateBars");
+
+    public static void Install()
+    {
+        EnsureBound();
+        CustomOptionsCore.OnMenuInitialize += (menu, handler) =>
+        {
+            try
+            {
+                widgets.Clear();
+                presetLabels.Clear();
+                handler.AddCategory<ModSettingsPageDifficulty>("Ritlon: Difficulty");
+                handler.AddCategory<ModSettingsPageRingo>("Ritlon: Ringo");
+                handler.AddCategory<ModSettingsPageMoonstone>("Ritlon: Moonstone");
+                handler.AddCategory<ModSettingsPageCharacters1>("Ritlon: Characters 1");
+                handler.AddCategory<ModSettingsPageCharacters2>("Ritlon: Characters 2");
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] AddCategory failed: " + ex); }
+        };
+        CustomOptionsCore.OnMenuClose += (menu, handler) => Save();
+        MyPlugin.Log.LogInfo("[ModSettings] Options pages registered. Preset=" + CurrentPresetName());
+    }
+
+    // 画面上のバー・数値・プリセット名を、いまの設定値に合わせる
+    internal static void RefreshWidgets()
+    {
+        foreach (Widget w in widgets)
+        {
+            if (w == null || w.Bars == null) continue;
+            try
+            {
+                fiVal.SetValue(w.Bars, w.S.Index);
+                miUpdateBars.Invoke(w.Bars, null);
+                if (w.ValueText != null) w.ValueText.text = w.S.ValueLabel;
+            }
+            catch { }
+        }
+        RefreshPresetLabels();
+    }
+
+    internal static void RefreshPresetLabels()
+    {
+        string name = "Preset: " + CurrentPresetName();
+        foreach (TextMeshProUGUI t in presetLabels) if (t != null) t.text = name;
+    }
+}
+
+// ---- ページの共通部分（OptionsAPI の作成用関数は protected なので、派生クラスの中から呼ぶ）----
+public abstract class ModSettingsPageBase : CustomOptionsCategory
+{
+    // 1行（ラベル + バー + 現在値）を作る
+    protected void BuildRow(ModSetting s, int row)
+    {
+        float y = ModSettings.TOP_Y - ModSettings.ROW_STEP * row;
+        CreateText("Lbl_" + s.Key, s.Label, new Vector3(ModSettings.LABEL_X, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Left, new Vector2(ModSettings.LABEL_W, 24f), Color.black, false);
+        TextMeshProUGUI valText = CreateText("Val_" + s.Key, s.ValueLabel, new Vector3(ModSettings.VALUE_X, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(ModSettings.VALUE_W, 24f), Color.black, false);
+
+        ModSettings.Widget w = new ModSettings.Widget { S = s, ValueText = valText };
+        AdjustmentBars bars = null;
+        bars = CreateBars(() =>
+        {
+            try
+            {
+                int idx = (int)ModSettings.fiVal.GetValue(bars);
+                s.Index = idx;
+                valText.text = s.ValueLabel;
+                ModSettings.Save();
+                ModSettings.RefreshPresetLabels();
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] bar changed failed: " + ex.Message); }
+        }, "Bars_" + s.Key, new Vector3(ModSettings.BARS_X, y, 0f), s.Values.Length - 1);
+        w.Bars = bars;
+        try
+        {
+            ModSettings.fiVal.SetValue(bars, s.Index);
+            ModSettings.miUpdateBars.Invoke(bars, null);
+        }
+        catch { }
+        ModSettings.widgets.Add(w);
+        try { AddTooltip(bars, s.Tip); } catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] tooltip failed: " + ex.Message); }
+    }
+
+    protected void BuildResetButton()
+    {
+        StandardMenuButton b = CreateTextButton(() => ModSettings.ResetToDefault(), "ResetButton", "Reset to Default",
+            new Vector3(0f, ModSettings.RESET_Y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(220f, 24f), Color.black);
+        try { AddTooltip(b, "Restore every Ritlon setting to the default (Normal)."); } catch { }
+    }
+
+    protected void BuildPresetLabel(float y)
+    {
+        TextMeshProUGUI t = CreateText("PresetLabel", "Preset: " + ModSettings.CurrentPresetName(), new Vector3(0f, y, 0f), BaldiFonts.ComicSans18, TextAlignmentOptions.Center, new Vector2(300f, 24f), Color.black, false);
+        ModSettings.presetLabels.Add(t);
+    }
+
+    protected void BuildPresetButton(ModPreset p, float x, float y)
+    {
+        StandardMenuButton b = CreateTextButton(() => ModSettings.ApplyPreset(p), "Preset_" + p, p.ToString(),
+            new Vector3(x, y, 0f), BaldiFonts.ComicSans24, TextAlignmentOptions.Center, new Vector2(110f, 30f), Color.black);
+        string tip = p == ModPreset.Easy ? "Slower Ringo, fewer Moonstones, fewer dangerous characters."
+                   : p == ModPreset.Hard ? "Faster Ringo, more Moonstones, every character can appear."
+                   : "The default settings.";
+        try { AddTooltip(b, tip); } catch { }
+    }
+
+    protected void BuildPage(ModSetting[] rows)
+    {
+        try
+        {
+            for (int i = 0; i < rows.Length; i++) BuildRow(rows[i], i);
+            BuildResetButton();
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] page build failed: " + ex); }
+    }
+}
+
+// ---- 各ページ ----
+public class ModSettingsPageDifficulty : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        try
+        {
+            BuildPresetLabel(ModSettings.TOP_Y);
+            BuildPresetButton(ModPreset.Easy, -120f, ModSettings.TOP_Y - 55f);
+            BuildPresetButton(ModPreset.Normal, 0f, ModSettings.TOP_Y - 55f);
+            BuildPresetButton(ModPreset.Hard, 120f, ModSettings.TOP_Y - 55f);
+            CreateText("Note", "Pick a preset, or fine-tune on the next pages.", new Vector3(0f, ModSettings.TOP_Y - 105f, 0f),
+                BaldiFonts.ComicSans12, TextAlignmentOptions.Center, new Vector2(360f, 24f), Color.black, false);
+            BuildResetButton();
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty page failed: " + ex); }
+    }
+}
+
+public class ModSettingsPageRingo : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        BuildPage(new[] { ModSettings.RingoSpeed, ModSettings.ChaseTimeout, ModSettings.RushTime, ModSettings.StoneSlow });
+    }
+}
+
+public class ModSettingsPageMoonstone : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        BuildPage(new[] { ModSettings.StonesF1, ModSettings.StonesF2, ModSettings.StonesF3 });
+    }
+}
+
+public class ModSettingsPageCharacters1 : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        var rows = new ModSetting[5];
+        System.Array.Copy(ModSettings.Characters, 0, rows, 0, 5);
+        BuildPage(rows);
+    }
+}
+
+public class ModSettingsPageCharacters2 : ModSettingsPageBase
+{
+    public override void Build()
+    {
+        var rows = new ModSetting[ModSettings.Characters.Length - 5];
+        System.Array.Copy(ModSettings.Characters, 5, rows, 0, rows.Length);
+        BuildPage(rows);
+    }
+}
