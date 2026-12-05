@@ -252,8 +252,8 @@ public static class ModSettings
     // ---- レイアウト（実機で見ながら調整する用）----
     internal const float TOP_Y = 78f;       // 最初の行の高さ（ページ名の下）
     internal const float ROW_STEP = 20f;    // 行の間隔
-    internal const float LABEL_X = -105f;   // ラベル（中心）
-    internal const float LABEL_W = 170f;
+    internal const float LABEL_X = -68f;    // ラベル（中心）。左端が -163 になり、赤い枠にかからない
+    internal const float LABEL_W = 190f;
     internal const float BARS_X = 45f;      // バー
     internal const float BAR_SCALE = 0.65f; // バーの縮小率（行間に収めるため）
     internal const float VALUE_X = 142f;    // 現在値の文字（折り返さず1行で出す）
@@ -280,9 +280,9 @@ public static class ModSettings
             {
                 widgets.Clear();
                 presetLabels.Clear();
-                handler.AddCategory<ModSettingsPageDifficulty>("Ritlon: Difficulty"); // プリセット + Ringo + Moonstone
-                handler.AddCategory<ModSettingsPageCastA>("Ritlon: Cast A");           // Biten / Kagutsuchi / Minto / Kemoneko
-                handler.AddCategory<ModSettingsPageCastB>("Ritlon: Cast B");           // Mr. Whistle / Mogigi / Mr. Kt / Anubis
+                handler.AddCategory<ModSettingsPageDifficulty>("Difficulty"); // プリセット + Ringo + Moonstone
+                handler.AddCategory<ModSettingsPageCastA>("Cast A");           // Biten / Kagutsuchi / Minto / Kemoneko
+                handler.AddCategory<ModSettingsPageCastB>("Cast B");           // Mr. Whistle / Mogigi / Mr. Kt / Anubis
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] AddCategory failed: " + ex); }
         };
@@ -374,7 +374,7 @@ public abstract class ModSettingsPageBase : CustomOptionsCategory
     // ページの先頭の1行：「Preset: Normal」の表示 + Easy / Normal / Hard ボタン
     protected void BuildPresetHeader(float y)
     {
-        TextMeshProUGUI t = CreateText("PresetLabel", "Preset: " + ModSettings.CurrentPresetName(), new Vector3(-125f, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(110f, 18f), Color.black, false);
+        TextMeshProUGUI t = CreateText("PresetLabel", "Preset: " + ModSettings.CurrentPresetName(), new Vector3(-108f, y, 0f), BaldiFonts.BoldComicSans12, TextAlignmentOptions.Left, new Vector2(110f, 18f), Color.black, false);
         ModSettings.presetLabels.Add(t);
         BuildPresetButton(ModPreset.Easy, -30f, y);
         BuildPresetButton(ModPreset.Normal, 45f, y);
