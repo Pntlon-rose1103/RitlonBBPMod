@@ -6,6 +6,7 @@ using MTM101BaldAPI.Registers; // SceneObject.GetMeta()
 using BepInEx.Bootstrap;
 using MTM101BaldAPI.UI; // BaldiFonts
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using TMPro;
@@ -447,7 +448,7 @@ public static class ModSettings
     const float PS_SHIFT_X = -70f;       // Play Style の文字・矢印を左へずらす量
     const float DIFF_COL_DX = 205f;      // ずらしたあとの Normal の文字から、難易度の列までの右への距離
     const float DIFF_BTN_FONT = 1.0f;    // ボタンの文字の大きさ（Play Style の文字に対する割合）
-    const float DIFF_BTN_W = 120f, DIFF_BTN_H = 28f; // ボタンの当たり判定の大きさ
+    const float DIFF_BTN_W = 100f, DIFF_BTN_H = 26f; // ボタンの当たり判定の大きさ
     static readonly string[] DIFF_NAMES = { "Easy", "Normal", "Hard", "Custom" };
     static readonly float[] DIFF_DY = { 32f, 2f, -26f, -54f, -82f }; // 見出し + 4ボタンの高さ（Normal の文字からの差）
     static readonly List<TMP_Text> diffButtonTexts = new List<TMP_Text>();
@@ -528,6 +529,8 @@ public static class ModSettings
             RectTransform rt = go.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(DIFF_BTN_W, DIFF_BTN_H);
             rt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[i + 1]);
+            Vector3 lp = rt.localPosition; lp.z -= DIFF_BTN_Z; rt.localPosition = lp; // 手前に出す（1 Minute Limit など、下のボタンより先にカーソルに反応させる）
+            go.transform.SetAsLastSibling();
             StandardMenuButton btn = go.ConvertToButton<StandardMenuButton>(true);
             btn.underlineOnHigh = true;
             if (go.GetComponent<Collider>() == null)
@@ -537,10 +540,44 @@ public static class ModSettings
             }
             string captured = name;
             btn.OnPress.AddListener(() => OnDifficultyButton(captured, menu));
+            btn.eventOnHigh = true;
+            btn.OnHighlight.AddListener(() => ShowDiffTip(captured));
+            btn.OffHighlight.AddListener(HideDiffTip);
             diffButtonTexts.Add(tmp);
             go.SetActive(true);
         }
+
+        // 4. 説明文（カーソルを合わせたボタンの説明を、ボタンの下に出す）
+        GameObject tg = UnityEngine.Object.Instantiate(ps.gameObject, parent, false);
+        tg.name = "RitlonDiffTip";
+        foreach (TextLocalizer tl in tg.GetComponentsInChildren<TextLocalizer>(true)) UnityEngine.Object.DestroyImmediate(tl);
+        diffTip = tg.GetComponent<TMP_Text>();
+        diffTip.fontSize = ps.fontSize * 0.55f;
+        diffTip.enableWordWrapping = true;
+        diffTip.overflowMode = TextOverflowModes.Overflow;
+        diffTip.alignment = TextAlignmentOptions.Top;
+        diffTip.raycastTarget = false;
+        diffTip.text = "";
+        RectTransform trt = tg.GetComponent<RectTransform>();
+        trt.sizeDelta = new Vector2(DIFF_TIP_W, 70f);
+        trt.anchoredPosition = psRt.anchoredPosition + new Vector2(DIFF_COL_DX, DIFF_DY[4] - 22f - 35f);
+        tg.SetActive(false);
     }
+
+    static TMP_Text diffTip;
+    const float DIFF_BTN_Z = 2f;     // ボタンを手前へ出す量
+    const float DIFF_TIP_W = 170f;   // 説明文の幅
+    static void ShowDiffTip(string name)
+    {
+        if (diffTip == null) return;
+        string tip = name == "Easy" ? "Gentler Ringo and cast abilities."
+                   : name == "Hard" ? "Faster Ringo, more Moonstones, more enemies, and tougher abilities."
+                   : name == "Custom" ? "Open the Ritlon settings in OPTIONS."
+                   : "The standard settings.";
+        diffTip.text = tip;
+        diffTip.gameObject.SetActive(true);
+    }
+    static void HideDiffTip() { if (diffTip != null) diffTip.gameObject.SetActive(false); }
 
     static void OnDifficultyButton(string name, HideSeekMenu menu)
     {
@@ -558,6 +595,7 @@ public static class ModSettings
     // 現在の難易度のボタンを「[Hard]」のように括弧つきにする
     static void RefreshDifficultyButtons()
     {
+        HideDiffTip();
         string cur = CurrentPresetName();
         for (int i = 0; i < diffButtonTexts.Count && i < DIFF_NAMES.Length; i++)
         {
@@ -580,9 +618,39 @@ public static class ModSettings
             if (n.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0 || (key != null && key.IndexOf("option", StringComparison.OrdinalIgnoreCase) >= 0)) { opt = b; break; }
         }
         if (opt == null) { MyPlugin.Log.LogWarning("[ModSettings] Options button not found."); return; }
+        opt.Press(); // OnPress を直接呼ぶのではなく、ボタンを押した扱いにする（ボクセルのトランジションも入る）
         menu.gameObject.SetActive(false);
-        opt.OnPress.Invoke();
         MyPlugin.Log.LogInfo("[ModSettings] Opened OPTIONS from Hide-and-Seek screen via '" + opt.gameObject.name + "'.");
+        MyPlugin.Instance.StartCoroutine(JumpToDifficultyPage());
+    }
+
+    // OPTIONS が開いたら、Ritlon の「Difficulty」ページへ一度で移動する
+    static IEnumerator JumpToDifficultyPage()
+    {
+        FieldInfo fiCats = AccessTools.Field(typeof(OptionsMenu), "categories");
+        FieldInfo fiCur = AccessTools.Field(typeof(OptionsMenu), "currentCategory");
+        MethodInfo miChange = AccessTools.Method(typeof(OptionsMenu), "ChangeCategory");
+        for (int frame = 0; frame < 180; frame++) // 最大3秒ほど待つ
+        {
+            yield return null;
+            OptionsMenu om = UnityEngine.Object.FindObjectOfType<OptionsMenu>(); // 有効なものだけ見つかる
+            if (om == null || fiCats == null || fiCur == null || miChange == null) continue;
+            IEnumerable cats = fiCats.GetValue(om) as IEnumerable;
+            if (cats == null) continue;
+            int idx = 0, target = -1;
+            foreach (object o in cats)
+            {
+                GameObject go = o as GameObject;
+                if (go != null && go.GetComponentInChildren<ModSettingsPageDifficulty>(true) != null) { target = idx; break; }
+                idx++;
+            }
+            if (target < 0) continue;
+            int cur = (int)fiCur.GetValue(om);
+            if (target != cur) miChange.Invoke(om, new object[] { target - cur });
+            MyPlugin.Log.LogInfo("[ModSettings] Jumped to the Difficulty page (" + cur + " -> " + target + ").");
+            yield break;
+        }
+        MyPlugin.Log.LogWarning("[ModSettings] Could not jump to the Difficulty page.");
     }
 
     static void LockPrefix() { SyncLock(); }
