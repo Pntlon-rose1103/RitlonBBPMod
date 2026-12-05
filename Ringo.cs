@@ -714,47 +714,84 @@ public class RingoDirector : MonoBehaviour
             if (other != null && other.gameObject.activeInHierarchy) pickups.Add(other);
 
         var used = new HashSet<RoomController>();
+        int placed = 0;
+
+        // 1) 通常の抽選：全セルから一様ランダム。重なっていたらずらし、空かなければ別のセルを選び直す
         int attempts = 0;
-        for (int i = 0; i < count && attempts < 200; )
+        while (placed < count && attempts < 150)
         {
             attempts++;
             var pick = all[Random.Range(0, all.Count)];
             if (used.Contains(pick.Key) && attempts < 100) continue; // なるべく別の部屋へ
-            Vector3 p = pick.Value.FloorWorldPosition;
-            p.y = 5f;
-            // 絵柄そろえのバルーンなど、他のオブジェクトと同じ位置には出さない（重なると、クリックがそちらに奪われて取れなくなる）
-            // 重なっていたら、x +0.5 → チェック → z +0.5 → チェック … と交互にずらして、空くまで繰り返す。空かなければ別のセルを選び直す
-            if (IsBlocked(p, pickups))
-            {
-                bool freed = false;
-                for (int s = 1; s <= SHIFT_STEPS; s++)
-                {
-                    if (s % 2 == 1) p.x += SHIFT_STEP; else p.z += SHIFT_STEP; // x → z → x → … と交互に 1 ステップずつずらしてチェック
-                    // ずらした先が、同じ部屋のセルでなければ（壁の向こう・マップの外など）そこで打ち切る
-                    Cell shifted = ec.CellFromPosition(p);
-                    if (shifted == null || shifted.room != pick.Key) break;
-                    if (!IsBlocked(p, pickups)) { freed = true; break; }
-                }
-                if (!freed)
-                {
-                    if (attempts < 150) continue;
-                    p = pick.Value.FloorWorldPosition; p.y = 5f; // 最後まで空かなければ、元の位置のまま生成
-                }
-            }
+            Vector3 p;
+            if (!TryFreePosition(pick, pickups, out p)) continue;
             used.Add(pick.Key);
-            i++;
-
-            Pickup pk = Instantiate(template, p, Quaternion.identity);
-            pk.item = ITM_Moonstone.Obj;
-            pk.free = true;
-            pk.gameObject.SetActive(true);
-            if (pk.itemSprite != null) pk.itemSprite.sprite = ITM_Moonstone.Obj.itemSpriteLarge;
-            pk.gameObject.name = "Item_Moonstone";
-            stones.Add(pk);
-            pickups.Add(pk);
-            MapIcon mi = AddMapIcon(pk.transform);
-            if (mi != null) icons.Add(mi);
+            PlaceStone(template, p, pickups);
+            placed++;
         }
+
+        // 2) 生成に失敗した分：どこかの教室 → 廊下 → どこかの教室 → 廊下 … と交互に探し直す
+        if (placed < count)
+        {
+            var classCells = all.FindAll(kv => kv.Key.category == RoomCategory.Class);
+            var hallCells = all.FindAll(kv => kv.Key.category == RoomCategory.Hall);
+            MyPlugin.Log.LogInfo($"[Ringo] Moonstone fallback: placed={placed}/{count}. Alternating class/hall (class={classCells.Count}, hall={hallCells.Count}).");
+            bool useClass = true;
+            int tries = 0;
+            while (placed < count && tries < 120)
+            {
+                tries++;
+                List<KeyValuePair<RoomController, Cell>> group = useClass ? classCells : hallCells;
+                useClass = !useClass;
+                if (group.Count == 0) continue;
+                var pick = group[Random.Range(0, group.Count)];
+                Vector3 p;
+                if (!TryFreePosition(pick, pickups, out p)) continue;
+                PlaceStone(template, p, pickups);
+                placed++;
+            }
+        }
+
+        // 3) それでも空きが無ければ、重なっていても全セルから生成（Moonstone が足りなくなるよりは良い）
+        while (placed < count)
+        {
+            var pick = all[Random.Range(0, all.Count)];
+            Vector3 p = pick.Value.FloorWorldPosition; p.y = 5f;
+            MyPlugin.Log.LogWarning("[Ringo] Moonstone placed without a free spot (overlap possible).");
+            PlaceStone(template, p, pickups);
+            placed++;
+        }
+    }
+
+    // セルの中心が他のものと重なっていれば、x +0.5 → チェック → z +0.5 → チェック … と交互にずらして空きを探す
+    bool TryFreePosition(KeyValuePair<RoomController, Cell> pick, List<Pickup> pickups, out Vector3 p)
+    {
+        p = pick.Value.FloorWorldPosition;
+        p.y = 5f;
+        if (!IsBlocked(p, pickups)) return true;
+        for (int s = 1; s <= SHIFT_STEPS; s++)
+        {
+            if (s % 2 == 1) p.x += SHIFT_STEP; else p.z += SHIFT_STEP;
+            // ずらした先が、同じ部屋のセルでなければ（壁の向こう・マップの外など）そこで打ち切る
+            Cell shifted = ec.CellFromPosition(p);
+            if (shifted == null || shifted.room != pick.Key) return false;
+            if (!IsBlocked(p, pickups)) return true;
+        }
+        return false;
+    }
+
+    void PlaceStone(Pickup template, Vector3 p, List<Pickup> pickups)
+    {
+        Pickup pk = Instantiate(template, p, Quaternion.identity);
+        pk.item = ITM_Moonstone.Obj;
+        pk.free = true;
+        pk.gameObject.SetActive(true);
+        if (pk.itemSprite != null) pk.itemSprite.sprite = ITM_Moonstone.Obj.itemSpriteLarge;
+        pk.gameObject.name = "Item_Moonstone";
+        stones.Add(pk);
+        pickups.Add(pk);
+        MapIcon mi = AddMapIcon(pk.transform);
+        if (mi != null) icons.Add(mi);
     }
 
     // ワームホールの部屋か（WormholeRoomFunction を持つ部屋。ノートを集めるまで封鎖され、プレイヤーは入れない）
