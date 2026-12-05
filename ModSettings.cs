@@ -220,7 +220,7 @@ public static class ModSettings
     //   ファイル: <persistentDataPath>/RitlonBBPMod_RunSettings.txt   形式: [シード] の下に  Section.Key=選択番号
     //   周回のシード（CoreGameManager.Seed）は、その周回の間ずっと同じ。新しい周回は別のシードになる。
     const string RUN_FILE = "RitlonBBPMod_RunSettings.txt";
-    const int RUN_KEEP = 8; // 保存しておく周回の数（古いものから消す）
+    const int RUN_KEEP = 1; // 保存しておく周回の数（直近の1周回だけ。新しい周回を始めると、前のものは消える）
     static string RunFilePath { get { return System.IO.Path.Combine(Application.persistentDataPath, RUN_FILE); } }
     static string SettingId(ModSetting st) { return st.Section + "." + st.Key; }
 
