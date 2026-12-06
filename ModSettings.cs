@@ -106,8 +106,8 @@ public static class ModSettings
         ONOFF_V, new[] { "Door", "Moonstone" }, 1, 0, 0);
     public static readonly ModSetting BitenDates = new ModSetting("Abilities", "BitenDatesPerFloor", "Biten Dates", "Dates Biten can take you on per floor. A Quarter doesn't count.",
         ONOFF_V, new[] { "Unlimited", "1 / floor" }, 1, 0, 0);
-    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimit", "Kagutsuchi Burns", "Elevators Kagutsuchi can burn per floor. Extra ones go out at once.",
-        ONOFF_V, new[] { "Unlimited", "1 elevator" }, 1, 0, 0);
+    public static readonly ModSetting KagutsuchiElevators = new ModSetting("Abilities", "KagutsuchiElevatorLimitV2", "Kagutsuchi Burns", "Elevators Kagutsuchi can burn per floor. Extra ones go out at once.",
+        new[] { 1f, 0f }, new[] { "1 elevator", "Unlimited" }, 0, 1, 1); // ゲージ順を逆転（1ゲージ目 = 1 elevator）。キー名を変えて、古い設定値（順番が逆）を引き継がない
     public static readonly ModSetting MintoFlames = new ModSetting("Abilities", "MintoFlameRate", "Minto Flames", "How often Minto places flames (x1/4 = a quarter as often).",
         new[] { 0.25f, 0.5f, 1f, 2f }, new[] { "x1/4", "x1/2", "x1", "x2" }, 0, 2, 3);
     public static readonly ModSetting MogigiLock = new ModSetting("Abilities", "MogigiLockSeconds", "Mogigi Lock", "How long Mogigi's locked doors stay locked.",
