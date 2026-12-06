@@ -135,6 +135,7 @@ public class ITM_SafetyBuilder : Item
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
         AttachGuard(ec, room, exitPos);
+        AddSafeLight(ec, ec.CellFromPosition(pos), 4); // 1マスの真ん中に Caged Light（色 E9E900）
 
         // 1マスのときも、ポータルポスターは出さない（ドアで出入りできる）
 
@@ -349,19 +350,8 @@ public class ITM_SafetyBuilder : Item
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] diag: " + ex.Message); }
 
-            // 明かり（自分のいる廊下のマスと同じ色・強さ）を、3×3 の真ん中に付ける
-            try
-            {
-                Cell mid = ec.CellFromPosition(new IntVector2(rx0 + N / 2, rz0 + N / 2));
-                Color col = Color.white;
-                int strength = 6;
-                object lc = DoorBurner.GetRaw(playerCell, "lightColor");
-                object ls = DoorBurner.GetRaw(playerCell, "lightStrength");
-                if (lc is Color) col = (Color)lc;
-                if (ls is int && (int)ls > 0) strength = (int)ls;
-                CallM(ec, "GenerateLight", mid, col, strength);
-            }
-            catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); }
+            // 明かり: 3×3 の真ん中に Caged Light を置く（色 E9E900）
+            AddSafeLight(ec, ec.CellFromPosition(new IntVector2(rx0 + N / 2, rz0 + N / 2)), 6);
         }
         catch (Exception ex)
         {
@@ -474,6 +464,44 @@ public class ITM_SafetyBuilder : Item
             g.ec = ec; g.room = room; g.exitPos = exitPos;
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] AttachGuard: " + ex.Message); }
+    }
+
+    // Caged Light の色（E9E900）
+    static readonly Color LIGHT_COLOR = new Color(233f / 255f, 233f / 255f, 0f);
+
+    /// <summary>マスに Caged Light（見た目の器具）を置き、色 E9E900 の光を出す。</summary>
+    static void AddSafeLight(EnvironmentController ec, Cell cell, int strength)
+    {
+        try
+        {
+            if (cell == null || cell.Null) return;
+            CallM(ec, "GenerateLight", cell, LIGHT_COLOR, strength);
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); return; }
+
+        try
+        {
+            LightController pre = null, any = null;
+            List<string> names = new List<string>();
+            foreach (LightController lc in Resources.FindObjectsOfTypeAll<LightController>())
+            {
+                if (lc == null || lc.gameObject.scene.IsValid()) continue; // アセット側（プレハブ）だけ
+                if (any == null) any = lc;
+                names.Add(lc.gameObject.name);
+                if (pre == null && lc.gameObject.name.IndexOf("cage", StringComparison.OrdinalIgnoreCase) >= 0) pre = lc;
+            }
+            if (pre == null)
+            {
+                MyPlugin.Log.LogWarning("[SafetyBuilder] Caged Light prefab not found. LightController prefabs: " + string.Join(", ", names.ToArray()));
+                pre = any;
+            }
+            if (pre == null) return;
+            Transform t = UnityEngine.Object.Instantiate(pre.transform, cell.ObjectBase);
+            t.gameObject.SetActive(true);
+            cell.AssignLightController(t);
+            MyPlugin.Log.LogInfo($"[SafetyBuilder] Light fixture '{pre.gameObject.name}' placed at {cell.position.x},{cell.position.z}.");
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light fixture: {ex.GetType().Name}: {ex.Message}"); }
     }
 
     struct CellSnap { public IntVector2 pos; public int bin; public RoomController room; }
@@ -856,36 +884,63 @@ public class ITM_SafetyBuilder : Item
     }
 }
 
-/// <summary>Safety Builder の SafeRoom の見張り。NPC が部屋のマスに入ったら、ドアの外のマスへ移す。</summary>
+/// <summary>Safety Builder の SafeRoom の見張り。NPC が部屋に近づく（部屋の外周から一定の幅の中に入る）と、外へ押し戻す。
+/// 部屋の中まで入ってしまった場合も、同じく外へ出す。</summary>
 public class SafeRoomGuard : MonoBehaviour
 {
     public EnvironmentController ec;
     public RoomController room;
     public IntVector2 exitPos;
-    float timer;
+    const float MARGIN = 1.5f; // 部屋の外周からこの幅までは、NPC を近づけない
+    const float HALF = 5f;     // マスの半分の大きさ
+    static int logged;
 
     void Update()
     {
-        timer -= Time.deltaTime;
-        if (timer > 0f) return;
-        timer = 0.1f;
         if (ec == null || room == null) { Destroy(this); return; }
         try
         {
-            Cell dest = null;
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            foreach (Cell c in room.cells)
+            {
+                if (c == null || c.Null) continue;
+                Vector3 p = c.CenterWorldPosition;
+                if (p.x - HALF < minX) minX = p.x - HALF;
+                if (p.x + HALF > maxX) maxX = p.x + HALF;
+                if (p.z - HALF < minZ) minZ = p.z - HALF;
+                if (p.z + HALF > maxZ) maxZ = p.z + HALF;
+            }
+            if (minX > maxX) return;
+            minX -= MARGIN; maxX += MARGIN; minZ -= MARGIN; maxZ += MARGIN;
+
             foreach (NPC n in ec.Npcs.ToArray())
             {
                 if (n == null) continue;
                 Entity e = n.Navigator != null ? n.Navigator.Entity : n.GetComponent<Entity>();
                 if (e == null) continue;
-                Cell c = ec.CellFromPosition(e.transform.position);
-                if (c == null || c.Null || c.room != room) continue;
-                if (dest == null) dest = ec.CellFromPosition(exitPos);
-                if (dest == null || dest.Null) return;
-                e.Teleport(dest.CenterWorldPosition);
-                MyPlugin.Log.LogInfo("[SafetyBuilder] NPC " + n.name + " was inside the Safe Room — moved out.");
+                Vector3 p = e.transform.position;
+                if (p.x <= minX || p.x >= maxX || p.z <= minZ || p.z >= maxZ) continue;
+
+                // いちばん近い外周の面の、すこし外へ出す
+                float dl = p.x - minX, dr = maxX - p.x, db = p.z - minZ, dt = maxZ - p.z;
+                float m = Mathf.Min(Mathf.Min(dl, dr), Mathf.Min(db, dt));
+                Vector3 np = p;
+                if (m == dl) np.x = minX - 0.2f;
+                else if (m == dr) np.x = maxX + 0.2f;
+                else if (m == db) np.z = minZ - 0.2f;
+                else np.z = maxZ + 0.2f;
+
+                // 部屋の中に入っていた場合は、押し出し先が壁の外とは限らないので、ドアの外のマスへ移す
+                Cell inCell = ec.CellFromPosition(p);
+                if (inCell != null && !inCell.Null && inCell.room == room)
+                {
+                    Cell dest = ec.CellFromPosition(exitPos);
+                    if (dest != null && !dest.Null) np = dest.CenterWorldPosition;
+                }
+                e.Teleport(np);
+                if (logged < 5) { logged++; MyPlugin.Log.LogInfo("[SafetyBuilder] NPC " + n.name + " kept away from the Safe Room."); }
             }
         }
-        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Guard: " + ex.Message); timer = 2f; }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Guard: " + ex.Message); enabled = false; }
     }
 }
