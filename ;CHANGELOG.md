@@ -2,6 +2,9 @@
 
 ## v1.2.3
 
+### 追加
+- **新アイテム「Safety Builder」**: 使うと、自分がいるセル1マスが SafeRoom（Level Studio の saferoom と同じ見た目: 床 HallFloor・壁 ElevatorBack・天井 ElevatorCeiling）に上書きされ、4方向とも壁で囲まれる。中にはポータルポスターが1つ出るので、出るときはそれを使う。ドアのあるマスと、すでに SafeRoom のマスでは使えない（使えないときはアイテムは減らない）。Present からも出る。ジョニーの店には Toy Bazooka と同じ設定（出やすさ125・値段450）、校内にも Toy Bazooka と同じ確率（1F=15% / 2F=30% / 3F以降=60%）で出る。Level Studio のアイテムにも追加した。
+
 ### 変更（見た目）
 - **Anubis と Kemoneko の画像を大きくした**: Anubis は 1.75 倍、Kemoneko は 1.5 倍。
 

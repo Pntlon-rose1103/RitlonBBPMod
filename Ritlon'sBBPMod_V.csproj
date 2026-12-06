@@ -106,6 +106,7 @@
     <Compile Include="ITM PartyHat.cs" />
     <Compile Include="ITM Present.cs" />
     <Compile Include="ITM_ToyBazooka.cs" />
+    <Compile Include="ITM_SafetyBuilder.cs" />
     <Compile Include="ITM_Waterbottle.cs" />
     <Compile Include="ITM_Moonstone.cs" />
     <Compile Include="Ringo.cs" />

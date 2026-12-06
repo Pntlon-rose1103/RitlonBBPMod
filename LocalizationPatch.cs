@@ -48,6 +48,8 @@ public static class LocalizationManager_GetLocalizedText_Patch
         // desc キーから取得して表示しているため、説明文側に名前+改行を含める
         { "ToyBazooka",            "Toy Bazooka" },
         { "ToyBazooka_desc",       "Toy Bazooka\nKnocks NPCs into walls!" },
+        { "SafetyBuilder",         "Safety Builder" },
+        { "SafetyBuilder_desc",    "Safety Builder\nTurns your cell into a safe room, with a Portal Poster inside!" },
         { "ManualTeleporter",      "Manual Teleportation Machine" },
         { "ManualTeleporter_desc", "Manual Teleportation Machine\nTeleports you to the nearest elevator!" },
         { "Present",               "Present" },
@@ -73,6 +75,8 @@ public static class LocalizationManager_GetLocalizedText_Patch
         // タイトルは他経路で既に正しく表示されていたが、念のため同じ文言で登録。
         { "Ed_Tool_item_toybazooka",            "Toy Bazooka" },
         { "Ed_Tool_item_toybazooka_Desc",       "Knocks NPCs into walls!" },
+        { "Ed_Tool_item_safetybuilder",         "Safety Builder" },
+        { "Ed_Tool_item_safetybuilder_Desc",    "Turns your cell into a safe room, with a Portal Poster inside!" },
         { "Ed_Tool_item_manualteleporter",      "Manual Teleportation Machine" },
         { "Ed_Tool_item_manualteleporter_Desc", "Teleports you to the nearest elevator!" },
         { "Ed_Tool_item_present",               "Present" },

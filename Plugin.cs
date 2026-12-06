@@ -28,6 +28,7 @@ public class MyPlugin : BaseUnityPlugin
         if (registered) return;
         registered = true;
             ITM_ToyBazooka.Register();
+            ITM_SafetyBuilder.Register();
             ITM_ManualTeleporter.Register();
             ITM_Present.Register();
             ITM_PartyHat.Register();
@@ -143,6 +144,7 @@ public class MyPlugin : BaseUnityPlugin
                 //   ジョニーの店にのみ出すようにしている。
                 // ※確率(weight)はユーザー指示により125に統一（Present・AColaは225＝価格350帯）
                 AddItemToSceneObjShop(so, "ToyBazooka", 125);
+                AddItemToSceneObjShop(so, "SafetyBuilder", 125);
                 AddItemToSceneObjShop(so, "ManualTeleporter", 125);
                 AddItemToSceneObjShop(so, "Present", 225);
                 AddItemToSceneObjShop(so, "PartyHat", 125);
@@ -163,11 +165,13 @@ public class MyPlugin : BaseUnityPlugin
                     if (floorNum == 0 || UnityEngine.Random.value < 0.33f)
                         AddForcedItemToObj(lvlObj, "PartyHat");
 
-                    // ToyBazooka / ManualTeleporter: 校内にも確率で生成(各アイテム別々に判定)
+                    // ToyBazooka / SafetyBuilder / ManualTeleporter: 校内にも確率で生成(各アイテム別々に判定)
                     //   F1=15% / F2=30% / F3以降=60%
                     float toolChance = floorNum >= 2 ? 0.60f : (floorNum == 1 ? 0.30f : 0.15f);
                     if (UnityEngine.Random.value < toolChance)
                         AddForcedItemToObj(lvlObj, "ToyBazooka");
+                    if (UnityEngine.Random.value < toolChance)
+                        AddForcedItemToObj(lvlObj, "SafetyBuilder");
                     if (UnityEngine.Random.value < toolChance)
                         AddForcedItemToObj(lvlObj, "ManualTeleporter");
 

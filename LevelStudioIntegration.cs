@@ -46,6 +46,7 @@ public static class StudioLink
     public static readonly (string enumName, string alias)[] ModItems =
     {
         ("ToyBazooka", "toybazooka"),
+        ("SafetyBuilder", "safetybuilder"),
         ("ManualTeleporter", "manualteleporter"),
         ("Present", "present"),
         ("PartyHat", "partyhat"),
