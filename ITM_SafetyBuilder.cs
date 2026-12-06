@@ -150,7 +150,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
-        ClearFurniture(foot1, room);
+        ClearFurniture(ec, foot1, room);
         AttachGuard(ec, room, exitPos);
         AddSafeLight(ec, ec.CellFromPosition(pos), 4); // 1マスの真ん中に Caged Light（色 E9E900）
 
@@ -398,7 +398,7 @@ public class ITM_SafetyBuilder : Item
         RefreshMap(ec, room, snaps);
         List<IntVector2> footAfter = new List<IntVector2>();
         for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) footAfter.Add(new IntVector2(rx0 + i, rz0 + j));
-        ClearFurniture(footAfter, room);
+        ClearFurniture(ec, footAfter, room);
         AttachGuard(ec, room, bestDoorCell + bestDir.ToIntVector2());
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
@@ -642,20 +642,25 @@ public class ITM_SafetyBuilder : Item
     }
 
     /// <summary>部屋（foot）+ 1セルの範囲にある、椅子・机・赤青ロッカーを消す。</summary>
-    static void ClearFurniture(List<IntVector2> foot, RoomController room)
+    static void ClearFurniture(EnvironmentController ec, List<IntVector2> foot, RoomController room)
     {
         try
         {
-            const float CELL = 10f;
-            int minX = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxZ = int.MinValue;
+            // 範囲は、部屋のマスの「実際のワールド座標」から求める（セル番号×10 と決め打ちしない）
+            const float HALF = 5f; // マスの半分の大きさ
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
             foreach (IntVector2 f in foot)
             {
-                if (f.x < minX) minX = f.x; if (f.x > maxX) maxX = f.x;
-                if (f.z < minZ) minZ = f.z; if (f.z > maxZ) maxZ = f.z;
+                Cell c = ec.CellFromPosition(f);
+                if (c == null || c.Null) continue;
+                Vector3 w = c.CenterWorldPosition;
+                if (w.x - HALF < x0) x0 = w.x - HALF; if (w.x + HALF > x1) x1 = w.x + HALF;
+                if (w.z - HALF < z0) z0 = w.z - HALF; if (w.z + HALF > z1) z1 = w.z + HALF;
             }
-            float m = FURNITURE_MARGIN_CELLS * CELL;
-            float x0 = minX * CELL - m, x1 = (maxX + 1) * CELL + m;
-            float z0 = minZ * CELL - m, z1 = (maxZ + 1) * CELL + m;
+            if (x0 > x1 || z0 > z1) { MyPlugin.Log.LogWarning("[SafetyBuilder] ClearFurniture: room cells not found."); return; }
+            float m = FURNITURE_MARGIN_CELLS * HALF * 2f;
+            x0 -= m; x1 += m; z0 -= m; z1 += m;
+            MyPlugin.Log.LogInfo($"[SafetyBuilder] Clearing chairs/desks/lockers in x {x0:0}..{x1:0}, z {z0:0}..{z1:0}.");
 
             List<Transform> targets = new List<Transform>();
             foreach (Transform t in UnityEngine.Object.FindObjectsOfType<Transform>())
