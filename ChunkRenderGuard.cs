@@ -15,6 +15,9 @@ using UnityEngine;
 [HarmonyPatch(typeof(Chunk), "Render")]
 static class ChunkRenderGuard
 {
+    static readonly System.Reflection.FieldInfo fRend = AccessTools.Field(typeof(Chunk), "renderers");
+    static readonly System.Reflection.FieldInfo fCells = AccessTools.Field(typeof(Chunk), "cells");
+    static readonly System.Reflection.FieldInfo fCellRend = AccessTools.Field(typeof(Cell), "renderers");
     static int removedTotal = 0;
     static int swallowed = 0;
 
@@ -24,10 +27,17 @@ static class ChunkRenderGuard
         {
             if (__instance == null) return;
             int n = 0;
-            if (__instance.renderers != null) n += __instance.renderers.RemoveAll(r => r == null);
-            if (__instance.cells != null)
-                foreach (Cell c in __instance.cells)
-                    if (c != null && c.renderers != null) n += c.renderers.RemoveAll(r => r == null);
+            List<Renderer> cr = fRend != null ? fRend.GetValue(__instance) as List<Renderer> : null;
+            if (cr != null) n += cr.RemoveAll(r => r == null);
+            System.Collections.IEnumerable cells = fCells != null ? fCells.GetValue(__instance) as System.Collections.IEnumerable : null;
+            if (cells != null && fCellRend != null)
+                foreach (object o in cells)
+                {
+                    Cell c = o as Cell;
+                    if (c == null) continue;
+                    List<Renderer> lr = fCellRend.GetValue(c) as List<Renderer>;
+                    if (lr != null) n += lr.RemoveAll(r => r == null);
+                }
             if (n > 0)
             {
                 removedTotal += n;
