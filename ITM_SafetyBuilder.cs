@@ -100,16 +100,7 @@ public class ITM_SafetyBuilder : Item
             CallM(ec, "CloseSurroundingCells", pos);
 
             // 隣に廊下・部屋があるところには、ドアを付ける（中に閉じ込められないように）
-            // ロッカー・ノートマシーンなどでふさがれていない側を優先する（全部ふさがれていれば仕方なく使う）
-            bool anyFree = false;
-            foreach (Direction d in ds)
-            {
-                IntVector2 q = pos + d.ToIntVector2();
-                if (!ec.ContainsCoordinates(q)) continue;
-                Cell n = ec.CellFromPosition(q);
-                if (n == null || n.Null || n.room == null || n.room.category == RoomCategory.Buffer) continue;
-                if (!Crowded(n)) anyFree = true;
-            }
+            // 通行できるマス（廊下・部屋）に面した側には、必ずドアを付ける（真ん中で使えば4方向すべて）
             foreach (Direction d in ds)
             {
                 IntVector2 q = pos + d.ToIntVector2();
@@ -117,13 +108,16 @@ public class ITM_SafetyBuilder : Item
                 Cell n = ec.CellFromPosition(q);
                 if (n == null || n.Null || n.room == null) continue;
                 if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
-                if (anyFree && Crowded(n)) continue;
-                try
+                // 失敗しても、もう1回だけやり直す（確実にドアを付けるため）
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    CallM(ec, "ConnectCells", pos, d);
-                    if (BuildDoor(ec, pos, d)) { if (doors == 0) exitPos = q; doors++; }
+                    try
+                    {
+                        CallM(ec, "ConnectCells", pos, d);
+                        if (BuildDoor(ec, pos, d)) { if (doors == 0) exitPos = q; doors++; break; }
+                    }
+                    catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Door {d} (try {attempt + 1}): {ex.GetType().Name}: {ex.Message}"); }
                 }
-                catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Door {d}: {ex.GetType().Name}: {ex.Message}"); }
             }
             MyPlugin.Log.LogInfo($"[SafetyBuilder] Single cell SafeRoom at {pos.x},{pos.z}: {doors} door(s).");
             ok = doors > 0; // ドアが1つも付かないと閉じ込められるので、失敗扱い
