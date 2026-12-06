@@ -67,17 +67,24 @@ public class ITM_SafetyBuilder : Item
         }
         if (room == null) return false;
 
+        IntVector2 pos = cell.position;
+        Direction[] ds = { Direction.North, Direction.East, Direction.South, Direction.West };
+
+        // 失敗したときに元へ戻せるよう、触るマス（自分と4方向の隣）の状態を控えておく
+        List<CellSnap> snaps = new List<CellSnap>();
+        Snap(ec, pos, snaps);
+        foreach (Direction d0 in ds) Snap(ec, pos + d0.ToIntVector2(), snaps);
+
+        bool ok = false;
+        int doors = 0;
         try
         {
-            IntVector2 pos = cell.position;
             // 4方向すべて壁（bin 15）にして、SafetyRoom に所属させる
             CallM(ec, "SwapCell", pos, room, 15);
             // 隣のマスの、こちら側の壁も閉じる
             CallM(ec, "CloseSurroundingCells", pos);
 
             // 隣に廊下・部屋があるところには、ドアを付ける（中に閉じ込められないように）
-            Direction[] ds = { Direction.North, Direction.East, Direction.South, Direction.West };
-            int doors = 0;
             foreach (Direction d in ds)
             {
                 IntVector2 q = pos + d.ToIntVector2();
@@ -88,13 +95,27 @@ public class ITM_SafetyBuilder : Item
                 try
                 {
                     CallM(ec, "ConnectCells", pos, d);
-                    BuildDoor(ec, pos, d);
-                    doors++;
+                    if (BuildDoor(ec, pos, d)) doors++;
                 }
                 catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Door {d}: {ex.GetType().Name}: {ex.Message}"); }
             }
             MyPlugin.Log.LogInfo($"[SafetyBuilder] Single cell SafeRoom at {pos.x},{pos.z}: {doors} door(s).");
+            ok = doors > 0; // ドアが1つも付かないと閉じ込められるので、失敗扱い
+        }
+        catch (Exception ex)
+        {
+            MyPlugin.Log.LogError($"[SafetyBuilder] Swap/close failed: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+        }
 
+        if (!ok)
+        {
+            MyPlugin.Log.LogWarning("[SafetyBuilder] Single cell build failed — rolling back (item is kept).");
+            Rollback(ec, room, null, snaps);
+            return false;
+        }
+
+        try
+        {
             // 他のキャラクターが入れないようにする（SafeRoom の部屋の機能を、生成の完了時と同じように呼ぶ）
             FinishRoomFunctions(room);
 
@@ -104,7 +125,7 @@ public class ITM_SafetyBuilder : Item
         }
         catch (Exception ex)
         {
-            MyPlugin.Log.LogError($"[SafetyBuilder] Swap/close failed: {ex.GetType().Name}: {ex.Message}");
+            MyPlugin.Log.LogWarning($"[SafetyBuilder] Finish (single): {ex.GetType().Name}: {ex.Message}");
         }
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
@@ -204,24 +225,38 @@ public class ITM_SafetyBuilder : Item
         DoorBurner.SetRaw(room, "size", new IntVector2(N, N));
         DoorBurner.SetRaw(room, "maxSize", new IntVector2(N, N));
 
+        int rx0 = bestMin.x, rz0 = bestMin.z;
+        List<IntVector2> created = new List<IntVector2>();
+        List<CellSnap> snaps = new List<CellSnap>();
+        for (int i = 0; i < N; i++)
+            for (int j = 0; j < N; j++)
+                foreach (Direction d in dirs)
+                {
+                    IntVector2 q = new IntVector2(rx0 + i, rz0 + j) + d.ToIntVector2();
+                    if (q.x >= rx0 && q.x < rx0 + N && q.z >= rz0 && q.z < rz0 + N) continue;
+                    bool dup = false;
+                    foreach (CellSnap sn in snaps) if (sn.pos.x == q.x && sn.pos.z == q.z) { dup = true; break; }
+                    if (!dup) Snap(ec, q, snaps);
+                }
+
+        bool built = false;
         try
         {
-            int x0 = bestMin.x, z0 = bestMin.z;
-
             // 3×3 のマスを作る。外周の側だけ壁（内側の境目は壁なし）
             for (int i = 0; i < N; i++)
             {
                 for (int j = 0; j < N; j++)
                 {
-                    IntVector2 b = new IntVector2(x0 + i, z0 + j);
+                    IntVector2 b = new IntVector2(rx0 + i, rz0 + j);
                     int bin = 0;
                     foreach (Direction d in dirs)
                     {
                         IntVector2 q = b + d.ToIntVector2();
-                        bool inside = q.x >= x0 && q.x < x0 + N && q.z >= z0 && q.z < z0 + N;
+                        bool inside = q.x >= rx0 && q.x < rx0 + N && q.z >= rz0 && q.z < rz0 + N;
                         if (!inside) bin |= 1 << (int)d;
                     }
                     CallM(ec, "CreateCell", bin, room.transform, b, room);
+                    created.Add(b);
                     EnsureTile(ec, b, room);
                 }
             }
@@ -231,11 +266,11 @@ public class ITM_SafetyBuilder : Item
             {
                 for (int j = 0; j < N; j++)
                 {
-                    IntVector2 b = new IntVector2(x0 + i, z0 + j);
+                    IntVector2 b = new IntVector2(rx0 + i, rz0 + j);
                     foreach (Direction d in dirs)
                     {
                         IntVector2 q = b + d.ToIntVector2();
-                        if (q.x >= x0 && q.x < x0 + N && q.z >= z0 && q.z < z0 + N) continue;
+                        if (q.x >= rx0 && q.x < rx0 + N && q.z >= rz0 && q.z < rz0 + N) continue;
                         if (b.x == bestDoorCell.x && b.z == bestDoorCell.z && d == bestDir) continue;
                         if (!ec.ContainsCoordinates(q)) continue;
                         Cell n = ec.CellFromPosition(q);
@@ -247,7 +282,8 @@ public class ITM_SafetyBuilder : Item
 
             // つなぐ側の壁を開けて、ドアを付ける
             CallM(ec, "ConnectCells", bestDoorCell, bestDir);
-            BuildDoor(ec, bestDoorCell, bestDir);
+            if (!BuildDoor(ec, bestDoorCell, bestDir)) throw new InvalidOperationException("door not built");
+            built = true; // ここまで成功すれば、出入りできる部屋ができている
 
             // 新しいマスは区画（チャンク）に属していない。属さないと、カリングが NullReference を起こすので、
             // つないだ相手のマスの区画に入れる
@@ -269,7 +305,7 @@ public class ITM_SafetyBuilder : Item
                     for (int i = 0; i < N; i++)
                         for (int j = 0; j < N; j++)
                         {
-                            Cell nc = ec.CellFromPosition(new IntVector2(x0 + i, z0 + j));
+                            Cell nc = ec.CellFromPosition(new IntVector2(rx0 + i, rz0 + j));
                             if (nc != null && !nc.Null && !nc.HasChunk) refChunk.AddCell(nc);
                         }
                     UpdateCulling(ec, refChunk);
@@ -287,7 +323,7 @@ public class ITM_SafetyBuilder : Item
                 for (int i = 0; i < N; i++)
                     for (int j = 0; j < N; j++)
                     {
-                        Cell dc = ec.CellFromPosition(new IntVector2(x0 + i, z0 + j));
+                        Cell dc = ec.CellFromPosition(new IntVector2(rx0 + i, rz0 + j));
                         if (dc == null) continue;
                         object rend = DoorBurner.GetRaw(dc, "renderers");
                         int rc = (rend is System.Collections.ICollection) ? ((System.Collections.ICollection)rend).Count : -1;
@@ -298,7 +334,7 @@ public class ITM_SafetyBuilder : Item
                             Renderer r0 = ((Component)tile).GetComponentInChildren<Renderer>(true);
                             ts = r0 == null ? "noRenderer" : $"enabled={r0.enabled},active={r0.gameObject.activeInHierarchy},mat={(r0.sharedMaterial != null ? r0.sharedMaterial.name : "null")}";
                         }
-                        MyPlugin.Log.LogInfo($"[SafetyBuilder] diag cell {x0 + i},{z0 + j}: null={dc.Null}, constBin={dc.ConstBin}, hasChunk={dc.HasChunk}, tileLoaded={DoorBurner.GetRaw(dc, "tileLoaded")}, renderers={rc}, tile[{ts}]");
+                        MyPlugin.Log.LogInfo($"[SafetyBuilder] diag cell {rx0 + i},{rz0 + j}: null={dc.Null}, constBin={dc.ConstBin}, hasChunk={dc.HasChunk}, tileLoaded={DoorBurner.GetRaw(dc, "tileLoaded")}, renderers={rc}, tile[{ts}]");
                     }
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] diag: " + ex.Message); }
@@ -306,7 +342,7 @@ public class ITM_SafetyBuilder : Item
             // 明かり（自分のいる廊下のマスと同じ色・強さ）を、3×3 の真ん中に付ける
             try
             {
-                Cell mid = ec.CellFromPosition(new IntVector2(x0 + N / 2, z0 + N / 2));
+                Cell mid = ec.CellFromPosition(new IntVector2(rx0 + N / 2, rz0 + N / 2));
                 Color col = Color.white;
                 int strength = 6;
                 object lc = DoorBurner.GetRaw(playerCell, "lightColor");
@@ -319,7 +355,14 @@ public class ITM_SafetyBuilder : Item
         }
         catch (Exception ex)
         {
-            MyPlugin.Log.LogError($"[SafetyBuilder] Build in hall failed: {ex.GetType().Name}: {ex.Message}");
+            MyPlugin.Log.LogError($"[SafetyBuilder] Build in hall failed: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
+        }
+
+        if (!built)
+        {
+            MyPlugin.Log.LogWarning("[SafetyBuilder] Hall build failed — rolling back (item is kept).");
+            Rollback(ec, room, created, snaps);
+            return false;
         }
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
@@ -370,13 +413,49 @@ public class ITM_SafetyBuilder : Item
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] UpdateChunk: " + ex.Message); }
     }
 
+    struct CellSnap { public IntVector2 pos; public int bin; public RoomController room; }
+
+    static void Snap(EnvironmentController ec, IntVector2 p, List<CellSnap> list)
+    {
+        if (!ec.ContainsCoordinates(p)) return;
+        Cell c = ec.CellFromPosition(p);
+        if (c == null || c.Null || c.room == null) return;
+        CellSnap s; s.pos = p; s.bin = c.ConstBin; s.room = c.room;
+        list.Add(s);
+    }
+
+    /// <summary>作りかけの SafeRoom を取り消す。作ったマスは消し、触った既存マスは控えの状態（壁・所属）に戻す。</summary>
+    static void Rollback(EnvironmentController ec, RoomController room, List<IntVector2> created, List<CellSnap> snaps)
+    {
+        try
+        {
+            if (created != null)
+                foreach (IntVector2 p in created)
+                {
+                    Cell c = ec.CellFromPosition(p);
+                    if (c != null && !c.Null && c.room == room) CallM(ec, "DestroyCell", c);
+                }
+            foreach (CellSnap s in snaps)
+            {
+                Cell c = ec.CellFromPosition(s.pos);
+                if (c == null || c.Null) continue;
+                if (c.room != s.room) CallM(ec, "SwapCell", s.pos, s.room, s.bin);
+                else if (c.ConstBin != s.bin) CallM(ec, "CreateCell", s.bin, s.room.transform, s.pos, s.room);
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Rollback cells: " + ex.GetType().Name + ": " + ex.Message); }
+        try { ec.rooms.Remove(room); if (room != null) UnityEngine.Object.Destroy(room.gameObject); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Rollback room: " + ex.Message); }
+        try { CallM(ec, "RecalculateNavigation"); } catch { }
+    }
+
     static Direction Opposite(Direction d)
     {
         return (Direction)(((int)d + 2) % 4);
     }
 
     /// <summary>新しい SafeRoom のマスから dir 方向の壁に、普通のドアを付ける（LevelBuilder.BuildDoorPlacement と同じ手順）。</summary>
-    static void BuildDoor(EnvironmentController ec, IntVector2 pos, Direction dir)
+    static bool BuildDoor(EnvironmentController ec, IntVector2 pos, Direction dir)
     {
         StandardDoor pre = null;
         foreach (StandardDoor d in Resources.FindObjectsOfTypeAll<StandardDoor>())
@@ -388,7 +467,7 @@ public class ITM_SafetyBuilder : Item
         if (pre == null)
         {
             MyPlugin.Log.LogWarning("[SafetyBuilder] StandardDoor prefab not found — no door built.");
-            return;
+            return false;
         }
 
         StandardDoor door = UnityEngine.Object.Instantiate(pre);
@@ -396,6 +475,7 @@ public class ITM_SafetyBuilder : Item
         Cell cell = ec.CellFromPosition(pos);
         CallM(ec, "SetupDoor", door, cell, dir);
         door.Initialize();
+        return true;
     }
 
     // ------------------------------------------------------------------ //
