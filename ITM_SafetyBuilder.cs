@@ -26,6 +26,14 @@ public class ITM_SafetyBuilder : Item
 
     public override bool Use(PlayerManager pm)
     {
+        bool ok = UseCore(pm);
+        // ポータルポスターと同じ: 成功なら audYes、失敗なら audNo
+        PlaySound(ok);
+        return ok;
+    }
+
+    bool UseCore(PlayerManager pm)
+    {
         EnvironmentController ec = pm.ec;
         if (ec == null) return false;
 
@@ -75,7 +83,6 @@ public class ITM_SafetyBuilder : Item
 
         SpawnPortalPoster(pm, cell);
 
-        PlayUseSound();
         Destroy(gameObject);
         return true;
     }
@@ -235,7 +242,6 @@ public class ITM_SafetyBuilder : Item
         try { CallM(ec, "RecalculateNavigation"); } catch { }
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
-        PlayUseSound();
         Destroy(gameObject);
         return true;
     }
@@ -425,24 +431,32 @@ public class ITM_SafetyBuilder : Item
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Portal Poster spawned at {spawnPos}.");
     }
 
-    static void PlayUseSound()
+    static SoundObject noSound = null;
+    static bool soundsLoaded = false;
+
+    static void PlaySound(bool success)
     {
         try
         {
-            if (useSound == null)
+            if (!soundsLoaded)
             {
                 foreach (ItemObject io in Resources.FindObjectsOfTypeAll<ItemObject>())
                 {
                     if (io.itemType != Items.PortalPoster || io.item == null) continue;
                     ITM_PortalPoster pp = io.item as ITM_PortalPoster;
                     if (pp == null) break;
-                    FieldInfo f = typeof(ITM_PortalPoster).GetField("audYes", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
-                    if (f != null) useSound = f.GetValue(pp) as SoundObject;
+                    BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+                    FieldInfo fy = typeof(ITM_PortalPoster).GetField("audYes", bf);
+                    FieldInfo fn = typeof(ITM_PortalPoster).GetField("audNo", bf);
+                    if (fy != null) useSound = fy.GetValue(pp) as SoundObject;
+                    if (fn != null) noSound = fn.GetValue(pp) as SoundObject;
+                    soundsLoaded = true;
                     break;
                 }
             }
-            if (useSound != null)
-                Singleton<CoreGameManager>.Instance.audMan.PlaySingle(useSound);
+            SoundObject snd = success ? useSound : noSound;
+            if (snd != null)
+                Singleton<CoreGameManager>.Instance.audMan.PlaySingle(snd);
         }
         catch { }
     }
