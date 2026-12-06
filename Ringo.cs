@@ -540,17 +540,33 @@ public class RingoDirector : MonoBehaviour
     public static bool BlackoutActive { get { return Instance != null && Instance.blackout; } }
     public bool Blackout { get { return blackout; } }
 
-    // 炎側（ElevatorFireGuard）から：停電中に炎が消えても、一瞬も元の状態に戻らないよう、
-    // 停電の保留に先に加える（Ringo 側の次の更新を待たない）。停電中でなければ何もしない。
+    // ---- 炎側（Kagutsuchi）との連携 ----
+    // Ringo が保留（Acquire）したエレベーター。復旧時は、これだけ解除する（炎の保留を横取りしない）
+    readonly HashSet<Elevator> acquired = new HashSet<Elevator>();
+
+    void Hold(Elevator el, int state)
+    {
+        int cur;
+        if (!locked.TryGetValue(el, out cur) || (cur == (int)ElevatorState.OutOfOrder && state != (int)ElevatorState.OutOfOrder))
+            locked[el] = state;
+        if (acquired.Add(el)) ElevatorHold.Acquire(el);
+    }
+
+    // 停電中に、Ringo が管理しているエレベーターか（その場合の「本来の状態」を返す）
+    public static bool TryGetHeld(Elevator el, out int state)
+    {
+        state = (int)ElevatorState.OutOfOrder;
+        RingoDirector d = Instance;
+        return d != null && d.blackout && el != null && d.locked.TryGetValue(el, out state);
+    }
+
+    // 炎側（ElevatorFireGuard）から：停電中に炎が消えても、炎だけが消えて、エレベーターは停電が終わるまで
+    // 閉じたままにする。Ringo の次の更新を待たず、先に停電の保留に加える。停電中でなければ何もしない。
     public static bool AdoptElevator(Elevator el, int pending)
     {
         RingoDirector d = Instance;
         if (d == null || !d.blackout || el == null) return false;
-        if (!d.locked.ContainsKey(el))
-        {
-            d.locked[el] = pending;
-            ElevatorHold.Acquire(el);
-        }
+        d.Hold(el, pending);
         return true;
     }
     public int StoneTotal { get { return total; } }
@@ -687,8 +703,12 @@ public class RingoDirector : MonoBehaviour
         darkened.Clear();
         restoring = false;
 
-        foreach (var kv in locked)
-            ElevatorHold.Release(kv.Key, kv.Value); // 炎上中など他の保留が残っていれば、そちらの解除まで閉じたまま
+        foreach (Elevator el in acquired)
+        {
+            int st; if (!locked.TryGetValue(el, out st)) st = (int)ElevatorState.OutOfOrder;
+            ElevatorHold.Release(el, st); // 炎上中など他の保留が残っていれば、炎が消えるまで閉じたまま（一瞬も開かない）
+        }
+        acquired.Clear();
         locked.Clear();
 
         // 持ち替え（スロットいっぱいで拾う）をすると、この Pickup は入れ替わった別アイテムの入れ物になる。
@@ -1131,7 +1151,7 @@ public class RingoDirector : MonoBehaviour
             // 停電の復旧（Restore）で保留がなくなった時に、本来の状態に戻る。
             if (el.GetComponent<ElevatorFireGuard>() != null)
             {
-                if (!locked.ContainsKey(el)) { locked[el] = (int)ElevatorState.OutOfOrder; ElevatorHold.Acquire(el); }
+                Hold(el, (int)ElevatorState.OutOfOrder);
                 continue;
             }
             if (el.ColliderGroup != null && el.ColliderGroup.HasPlayer) continue;
@@ -1140,8 +1160,7 @@ public class RingoDirector : MonoBehaviour
                 if (!locked.ContainsKey(el)) locked[el] = (int)ElevatorState.OutOfOrder;
                 continue;
             }
-            locked[el] = cur;
-            ElevatorHold.Acquire(el);
+            Hold(el, cur);
             ElevatorBurner.SetState(el, (int)ElevatorState.OutOfOrder);
         }
     }

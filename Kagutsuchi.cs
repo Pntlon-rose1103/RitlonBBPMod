@@ -1445,7 +1445,6 @@ public static class ElevatorBurner
         if (nextTry.TryGetValue(door, out t) && Time.time < t) return;
         nextTry[door] = Time.time + 0.3f;
         if (ec.GetEvent(RandomEventType.Flood) != null) return;
-        if (RingoDirector.BlackoutActive) return; // Ringo の停電中は燃やさない（エレベーターは停電側が管理）
 
         Elevator target = null;
         foreach (Elevator el in Object.FindObjectsOfType<Elevator>())
@@ -1454,7 +1453,11 @@ public static class ElevatorBurner
         if (target.GetComponent<ElevatorFireGuard>() != null) return; // すでに炎上中
 
         int st = GetState(target);
-        if (st == (int)ElevatorState.OutOfOrder || st == (int)ElevatorState.NoPower || st == (int)ElevatorState.FinishingLevel) return;
+        if (st == (int)ElevatorState.FinishingLevel) return;
+        // Ringo の停電中に停電側が閉じているエレベーターは、燃やしてよい（本来の状態は停電側が覚えている）
+        int held;
+        if (RingoDirector.TryGetHeld(target, out held)) st = held;
+        else if (st == (int)ElevatorState.OutOfOrder || st == (int)ElevatorState.NoPower) return;
         if (target.ColliderGroup != null && target.ColliderGroup.HasPlayer) return; // 中にプレイヤーがいる間は燃やさない
 
         // 消えるまで残る炎を 2 つ（寿命なし・弾き飛ばしなし）: シャッターの位置 と エレベーター内部
