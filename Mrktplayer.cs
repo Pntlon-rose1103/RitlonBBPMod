@@ -70,8 +70,11 @@ public class MrKtPlayer : NPC
         {
             if (ModSettings.MrktMiddleOnly)
             {
-                // OPTIONS の設定（Mr. Kt Slots = Middle only）: 一番真ん中のスロット1つだけ（4スロットなら3番目）
-                int mid = (pm.itm.maxItem + 1) / 2;
+                // OPTIONS の設定（Mr. Kt Slots = Middle only）: 一番真ん中のスロット1つだけ
+                // maxItem は「最後のスロットの番号」（スロット数 - 1）。
+                // 奇数個なら正確な真ん中。偶数個なら、真ん中の2つのうち左側（ただし4スロットだけは従来どおり3番目）
+                int slotCount = pm.itm.maxItem + 1;
+                int mid = slotCount == 4 ? 2 : pm.itm.maxItem / 2;
                 pm.itm.SetItem(dietBsoda, mid);
                 MyPlugin.Log.LogInfo("[MrKtPlayer] Set middle slot " + (mid + 1) + " to DietBsoda.");
             }
