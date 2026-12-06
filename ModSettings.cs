@@ -116,8 +116,8 @@ public static class ModSettings
         new[] { 1f, 0f }, new[] { "Middle only", "Slots 2-4" }, 0, 1, 1); // 1ゲージ目 = Middle only（Easy）。キー名を変えて、古い設定値（順番が逆）を引き継がない
     public static readonly ModSetting KagutsuchiCalm = new ModSetting("Abilities", "KagutsuchiCalmMode", "Kagutsuchi Calm", "Time until Kagutsuchi burns again after you touch her.",
         new[] { 300f, 1800f }, new[] { "5 min", "30 min" }, 1, 1, 0); // ゲージ順を逆転（1ゲージ目 = 5 min）。キー名を変えて、古い設定値（順番が逆）を引き継がない
-    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreats", "Biten Dodges Baldi/Anubis", "Biten avoids Baldi and Anubis while carrying you (Off = ignores them).",
-        ONOFF_V, new[] { "On", "Off" }, 0, 0, 1);
+    public static readonly ModSetting BitenAvoid = new ModSetting("Abilities", "BitenAvoidsThreatsV2", "Biten Dodges Baldi/Anubis", "Biten avoids Baldi and Anubis while carrying you (Off = ignores them).",
+        new[] { 1f, 0f }, new[] { "Off", "On" }, 1, 1, 0); // ゲージ順を逆転（1ゲージ目 = Off）。値 1 = 脅威を無視する。キー名を変えて、古い設定値（順番が逆）を引き継がない
     public static readonly ModSetting MogigiCount = new ModSetting("Abilities", "MogigiCount", "Mogigi Count", "How many Mogigi appear on a floor (x2 = twice as many).",
         new[] { 1f, 2f }, new[] { "x1", "x2" }, 0, 0, 1);
     public static readonly ModSetting WhistleCopies = new ModSetting("Abilities", "MrWhistleCopies", "Mr. Whistle Count", "How many Mr. Whistle appear on a floor.",
