@@ -520,7 +520,15 @@ public class ITM_SafetyBuilder : Item
             }
             // 元の照明の器具が残っていたら取り除く（器具が二重にならないように）
             object oldCtl = DoorBurner.GetRaw(cell, "lightController");
-            if (oldCtl is Component && (Component)oldCtl != null) UnityEngine.Object.Destroy(((Component)oldCtl).gameObject);
+            if (oldCtl is Component && (Component)oldCtl != null)
+            {
+                GameObject oldGo = ((Component)oldCtl).gameObject;
+                // 消す前に、描画の一覧から外す（外さないと、その部屋で Chunk.Render が NullReferenceException になる）
+                HashSet<Renderer> doomedR = new HashSet<Renderer>(oldGo.GetComponentsInChildren<Renderer>(true));
+                List<IntVector2> one = new List<IntVector2>(); one.Add(cell.position);
+                PurgeRenderers(ec, one, doomedR);
+                UnityEngine.Object.Destroy(oldGo);
+            }
             CallM(ec, "GenerateLight", cell, LIGHT_COLOR, strength);
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); return; }
