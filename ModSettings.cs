@@ -774,14 +774,9 @@ public static class ModSettings
                 {
                     hiddenCount = 0;
                     if (++bad < 2) continue; // 0.4秒以上続いたら直す
-                    CursorInitiator best = null; int bestOrder = int.MinValue;
+                    CursorInitiator best = null;
                     foreach (CursorInitiator ci in UnityEngine.Object.FindObjectsOfType<CursorInitiator>()) // 有効なものだけ
-                    {
-                        if (ci == null) continue;
-                        Canvas cv = ci.GetComponentInParent<Canvas>();
-                        int order = cv != null ? cv.sortingOrder : 0;
-                        if (best == null || order >= bestOrder) { best = ci; bestOrder = order; }
-                    }
+                        if (ci != null) best = ci; // 複数あれば、最後に見つかったもの
                     if (best != null && miInit != null)
                     {
                         miInit.Invoke(best, null);
