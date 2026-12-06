@@ -156,6 +156,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
+        ClearFurniture(foot1, room);
         AttachGuard(ec, room, exitPos);
         AddSafeLight(ec, ec.CellFromPosition(pos), 4); // 1マスの真ん中に Caged Light（色 E9E900）
 
@@ -401,6 +402,9 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
+        List<IntVector2> footAfter = new List<IntVector2>();
+        for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) footAfter.Add(new IntVector2(rx0 + i, rz0 + j));
+        ClearFurniture(footAfter, room);
         AttachGuard(ec, room, bestDoorCell + bestDir.ToIntVector2());
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
@@ -628,6 +632,65 @@ public class ITM_SafetyBuilder : Item
         try { if (n.HasAnyAllCoverage) return true; } catch { }
         try { object f = DoorBurner.GetRaw(n, "fullCoverage"); if (f is bool && (bool)f) return true; } catch { }
         return false;
+    }
+
+    // ------------------------------------------------------------------ //
+    //  SafeRoom の周りの椅子・机・ロッカーを消す
+    // ------------------------------------------------------------------ //
+    const float FURNITURE_MARGIN_CELLS = 1f; // 部屋の外へ、このセル数ぶん広げた範囲を対象にする
+    static readonly string[] FURNITURE_NAMES = { "chair", "desk", "locker" };
+
+    static bool IsFurniture(Transform t)
+    {
+        string n = t.name.ToLowerInvariant();
+        foreach (string k in FURNITURE_NAMES) if (n.Contains(k)) return true;
+        return t.GetComponent<HideableLocker>() != null || t.GetComponent<StorageLocker>() != null;
+    }
+
+    /// <summary>部屋（foot）+ 1セルの範囲にある、椅子・机・赤青ロッカーを消す。</summary>
+    static void ClearFurniture(List<IntVector2> foot, RoomController room)
+    {
+        try
+        {
+            const float CELL = 10f;
+            int minX = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxZ = int.MinValue;
+            foreach (IntVector2 f in foot)
+            {
+                if (f.x < minX) minX = f.x; if (f.x > maxX) maxX = f.x;
+                if (f.z < minZ) minZ = f.z; if (f.z > maxZ) maxZ = f.z;
+            }
+            float m = FURNITURE_MARGIN_CELLS * CELL;
+            float x0 = minX * CELL - m, x1 = (maxX + 1) * CELL + m;
+            float z0 = minZ * CELL - m, z1 = (maxZ + 1) * CELL + m;
+
+            List<Transform> targets = new List<Transform>();
+            foreach (Transform t in UnityEngine.Object.FindObjectsOfType<Transform>())
+            {
+                if (t == null || !t.gameObject.scene.IsValid()) continue;
+                Vector3 p = t.position;
+                if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y < -2f || p.y > 12f) continue;
+                if (!IsFurniture(t)) continue;
+                if (room != null && t.IsChildOf(room.transform)) continue; // 作った SafeRoom 自身は消さない
+                if (t.GetComponentInParent<Canvas>() != null) continue;     // UI
+                if (t.GetComponentInParent<NPC>() != null || t.GetComponentInParent<PlayerManager>() != null) continue;
+                targets.Add(t);
+            }
+
+            int removed = 0;
+            HashSet<Transform> doomed = new HashSet<Transform>(targets);
+            foreach (Transform t in targets)
+            {
+                // 親も対象なら、親ごと消えるので、ここでは消さない
+                bool parentDoomed = false;
+                for (Transform a = t.parent; a != null; a = a.parent) if (doomed.Contains(a)) { parentDoomed = true; break; }
+                if (parentDoomed) continue;
+                MyPlugin.Log.LogInfo($"[SafetyBuilder] Removed '{t.name}' near the Safe Room at {t.position.x:0},{t.position.z:0}.");
+                UnityEngine.Object.Destroy(t.gameObject);
+                removed++;
+            }
+            if (removed > 0) MyPlugin.Log.LogInfo($"[SafetyBuilder] Removed {removed} chair/desk/locker object(s) around the Safe Room.");
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] ClearFurniture failed: " + ex.Message); }
     }
 
     static Direction Opposite(Direction d)
