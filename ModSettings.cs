@@ -160,6 +160,8 @@ public static class ModSettings
 
     // ---- 周回中は設定を固定する（ゲームオーバー / クリア / 最初からやり直し＝メニューに戻るまで反映しない）----
     static bool locked;
+    static CoreGameManager lockedCgm;
+    static int lockedSeed;      // いま固定している周回のシード（別の周回が始まったことを見分ける）
     // 周回中か（CoreGameManager は、ゲームを始めてからメニューに戻るまで存在する）
     internal static bool InRun { get { return Singleton<CoreGameManager>.Instance != null; } }
     // ---- Plus Level Studio で作ったレベルは、OPTIONS に関係なく、すべて Normal の動きにする ----
@@ -203,16 +205,29 @@ public static class ModSettings
         bool run = cgm != null;
         if (run) UpdateStudioFlag(cgm);
         else if (lastSceneKnown) { lastSceneKnown = false; lastScene = null; StudioLevel = false; }
-        if (run && !locked)
+        if (run)
         {
             int seed = cgm.Seed();
-            if (seed == 0) return; // シード未設定（周回の準備中）。まだ固定しない
-            locked = true;
-            LockForRun(seed);
+            // 前の周回の固定が残ったまま新しい周回が始まった（メニューに戻った瞬間を見逃した）場合は、固定を解いて作り直す
+            if (locked && (seed != lockedSeed || cgm != lockedCgm))
+            {
+                locked = false;
+                foreach (ModSetting st in All) st.LockedIndex = -1;
+                MyPlugin.Log.LogInfo("[ModSettings] New run detected (seed " + lockedSeed + " -> " + seed + "): re-locking settings.");
+            }
+            if (!locked)
+            {
+                if (seed == 0) return; // シード未設定（周回の準備中）。まだ固定しない
+                locked = true;
+                lockedSeed = seed;
+                lockedCgm = cgm;
+                LockForRun(seed);
+            }
         }
         else if (!run && locked)
         {
             locked = false;
+            lockedCgm = null;
             foreach (ModSetting st in All) st.LockedIndex = -1;
         }
     }
