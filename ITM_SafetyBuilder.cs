@@ -16,9 +16,10 @@ using UnityEngine;
 /// </summary>
 public class ITM_SafetyBuilder : Item
 {
-    const string FLOOR_TEX = "HallFloor";
-    const string WALL_TEX = "ElevatorBack";
-    const string CEIL_TEX = "ElevatorCeiling";
+    // Level Loader の別名 "HallFloor" / "ElevatorBack" / "ElevatorCeiling" の、実際のテクスチャ名
+    const string FLOOR_TEX = "TileFloor";
+    const string WALL_TEX = "ElBack";
+    const string CEIL_TEX = "ElCeiling";
     const string DOORSET_NAME = "SafeRoomDoorSet";
     const string FUNCTION_NAME = "SafeRoomRoomFunction";
 
