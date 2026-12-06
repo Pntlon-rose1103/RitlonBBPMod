@@ -539,6 +539,20 @@ public class RingoDirector : MonoBehaviour
     public static RingoDirector Instance;
     public static bool BlackoutActive { get { return Instance != null && Instance.blackout; } }
     public bool Blackout { get { return blackout; } }
+
+    // 炎側（ElevatorFireGuard）から：停電中に炎が消えても、一瞬も元の状態に戻らないよう、
+    // 停電の保留に先に加える（Ringo 側の次の更新を待たない）。停電中でなければ何もしない。
+    public static bool AdoptElevator(Elevator el, int pending)
+    {
+        RingoDirector d = Instance;
+        if (d == null || !d.blackout || el == null) return false;
+        if (!d.locked.ContainsKey(el))
+        {
+            d.locked[el] = pending;
+            ElevatorHold.Acquire(el);
+        }
+        return true;
+    }
     public int StoneTotal { get { return total; } }
     public int Delivered;               // Ringo に渡した Moonstone の数
 

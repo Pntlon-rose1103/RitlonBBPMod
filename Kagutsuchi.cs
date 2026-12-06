@@ -1445,6 +1445,7 @@ public static class ElevatorBurner
         if (nextTry.TryGetValue(door, out t) && Time.time < t) return;
         nextTry[door] = Time.time + 0.3f;
         if (ec.GetEvent(RandomEventType.Flood) != null) return;
+        if (RingoDirector.BlackoutActive) return; // Ringo の停電中は燃やさない（エレベーターは停電側が管理）
 
         Elevator target = null;
         foreach (Elevator el in Object.FindObjectsOfType<Elevator>())
@@ -1524,6 +1525,7 @@ public class ElevatorFireGuard : MonoBehaviour
         // 炎が消えた → 元の状態に戻す
         if (out1 && out2)
         {
+            RingoDirector.AdoptElevator(elevator, pending); // 停電中なら、停電の保留に先に加える（解除の一瞬に開かないように）
             ElevatorHold.Release(elevator, pending); // バニラの管理に戻し、本来の状態へ
             MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator fire out. Restored state " + pending + ".");
             Destroy(this);
@@ -1535,6 +1537,7 @@ public class ElevatorFireGuard : MonoBehaviour
         {
             if (cur == (int)ElevatorState.FinishingLevel) { Destroy(this); return; }
             pending = cur;
+            RingoDirector.AdoptElevator(elevator, pending);
             ElevatorBurner.SetState(elevator, (int)ElevatorState.OutOfOrder);
         }
     }
