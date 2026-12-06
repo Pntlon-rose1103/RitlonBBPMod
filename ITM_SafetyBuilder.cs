@@ -420,7 +420,7 @@ public class ITM_SafetyBuilder : Item
             {
                 if (r == null || r == room) continue;
                 object mm = DoorBurner.GetRaw(r, "mapMaterial");
-                if (mm != null) { DoorBurner.SetRaw(room, "mapMaterial", mm); break; }
+                if (mm != null) { DoorBurner.SetRaw(room, "mapMaterial", (mm is Material) ? new Material((Material)mm) : mm); break; }
             }
         }
 
