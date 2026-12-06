@@ -9,7 +9,7 @@ using UnityEngine;
 /// Safety Builder。使うと、プレイヤーがいるセル1マスが SafeRoom（Level Studio の "saferoom" と同じ
 /// 見た目・同じ部屋の機能）に上書きされ、その中にポータルポスター（アイテム）が出る。
 /// 4方向すべて壁で囲まれるので、出るにはポータルポスターを使う。
-/// ただし廊下で使った場合は、最も近い「何もない場所」に SafeRoom を作り、面している廊下・部屋とドアでつなぐ（ポータルポスターは出ない）。
+/// ただし廊下で使った場合は、最も近い「何もない場所」に 3×3 の SafeRoom を作り、面している廊下・部屋とドアでつなぐ（ポータルポスターは出ない）。
 /// SafeRoom の定義（Level Loader の "saferoom"）:
 ///   category = Buffer, type = Room, 床=HallFloor / 壁=ElevatorBack / 天井=ElevatorCeiling,
 ///   ドア=SafeRoomDoorSet, 部屋の機能=SafeRoomRoomFunction。
@@ -81,8 +81,10 @@ public class ITM_SafetyBuilder : Item
     }
 
     // ------------------------------------------------------------------ //
-    //  廊下で使った場合: 最も近い「何もない場所」に SafeRoom を作り、面している廊下・部屋とドアでつなぐ
+    //  廊下で使った場合: 最も近い「何もない場所」に 3×3 の SafeRoom を作り、面している廊下・部屋とドアでつなぐ
     // ------------------------------------------------------------------ //
+    const int HALL_SIZE = 3; // 廊下で使った場合の SafeRoom の大きさ（3×3）
+
     static bool UseInHall(PlayerManager pm, EnvironmentController ec, Cell playerCell)
     {
         object sizeObj = DoorBurner.GetRaw(ec, "levelSize");
@@ -93,38 +95,58 @@ public class ITM_SafetyBuilder : Item
         }
         IntVector2 size = (IntVector2)sizeObj;
         const float CELL = 10f;
+        int N = HALL_SIZE;
 
         Direction[] dirs = { Direction.North, Direction.East, Direction.South, Direction.West };
         Vector3 here = pm.transform.position;
 
-        bool found = false;
-        IntVector2 bestPos = new IntVector2(0, 0);
-        Direction bestDir = Direction.North; // 新しいマスから、つなぐ相手のマスへの向き
-        float bestDist = float.MaxValue;
-
+        // 何もないマス（Null）の地図を先に作る
+        bool[,] empty = new bool[size.x, size.z];
         for (int x = 0; x < size.x; x++)
-        {
             for (int z = 0; z < size.z; z++)
             {
-                IntVector2 p = new IntVector2(x, z);
-                Cell c = ec.CellFromPosition(p);
-                if (c == null || !c.Null) continue; // すでに何かある
+                Cell c = ec.CellFromPosition(new IntVector2(x, z));
+                empty[x, z] = c != null && c.Null;
+            }
 
-                foreach (Direction d in dirs)
+        bool found = false;
+        IntVector2 bestMin = new IntVector2(0, 0); // 3×3 の最小座標のマス
+        IntVector2 bestDoorCell = new IntVector2(0, 0); // ドアを付ける、3×3 側のマス
+        Direction bestDir = Direction.North; // そのマスから、つなぐ相手のマスへの向き
+        float bestDist = float.MaxValue;
+
+        for (int x0 = 0; x0 + N <= size.x; x0++)
+        {
+            for (int z0 = 0; z0 + N <= size.z; z0++)
+            {
+                bool allEmpty = true;
+                for (int i = 0; i < N && allEmpty; i++)
+                    for (int j = 0; j < N; j++)
+                        if (!empty[x0 + i, z0 + j]) { allEmpty = false; break; }
+                if (!allEmpty) continue;
+
+                for (int i = 0; i < N; i++)
                 {
-                    IntVector2 q = p + d.ToIntVector2();
-                    if (!ec.ContainsCoordinates(q)) continue;
-                    Cell n = ec.CellFromPosition(q);
-                    if (n == null || n.Null || n.room == null) continue;
-                    if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
-
-                    Vector3 center = n.CenterWorldPosition;
-                    center.x += (p.x - q.x) * CELL;
-                    center.z += (p.z - q.z) * CELL;
-                    float dist = (new Vector3(center.x, here.y, center.z) - here).sqrMagnitude;
-                    if (dist < bestDist)
+                    for (int j = 0; j < N; j++)
                     {
-                        bestDist = dist; bestPos = p; bestDir = d; found = true;
+                        IntVector2 b = new IntVector2(x0 + i, z0 + j);
+                        foreach (Direction d in dirs)
+                        {
+                            IntVector2 q = b + d.ToIntVector2();
+                            if (q.x >= x0 && q.x < x0 + N && q.z >= z0 && q.z < z0 + N) continue; // 3×3 の内側
+                            if (!ec.ContainsCoordinates(q)) continue;
+                            Cell n = ec.CellFromPosition(q);
+                            if (n == null || n.Null || n.room == null) continue;
+                            if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
+
+                            Vector3 nc = n.CenterWorldPosition;
+                            float dist = (new Vector3(nc.x, here.y, nc.z) - here).sqrMagnitude;
+                            if (dist < bestDist)
+                            {
+                                bestDist = dist; bestMin = new IntVector2(x0, z0);
+                                bestDoorCell = b; bestDir = d; found = true;
+                            }
+                        }
                     }
                 }
             }
@@ -132,50 +154,76 @@ public class ITM_SafetyBuilder : Item
 
         if (!found)
         {
-            MyPlugin.Log.LogInfo("[SafetyBuilder] No empty spot next to a hall/room found.");
+            MyPlugin.Log.LogInfo("[SafetyBuilder] No empty 3x3 spot next to a hall/room found.");
             return false;
         }
 
         RoomController room;
-        try { room = CreateRoom(ec, bestPos); }
+        try { room = CreateRoom(ec, bestMin); }
         catch (Exception ex)
         {
             MyPlugin.Log.LogError($"[SafetyBuilder] CreateRoom failed: {ex.GetType().Name}: {ex.Message}");
             return false;
         }
         if (room == null) return false;
+        DoorBurner.SetRaw(room, "size", new IntVector2(N, N));
+        DoorBurner.SetRaw(room, "maxSize", new IntVector2(N, N));
 
         try
         {
-            // 4方向すべて壁のマスを作る
-            CallM(ec, "CreateCell", 15, room.transform, bestPos, room);
+            int x0 = bestMin.x, z0 = bestMin.z;
 
-            // つなぐ方向以外の隣（あれば）の、こちら側の壁を閉じる
-            foreach (Direction d in dirs)
+            // 3×3 のマスを作る。外周の側だけ壁（内側の境目は壁なし）
+            for (int i = 0; i < N; i++)
             {
-                if (d == bestDir) continue;
-                IntVector2 q = bestPos + d.ToIntVector2();
-                if (!ec.ContainsCoordinates(q)) continue;
-                Cell n = ec.CellFromPosition(q);
-                if (n == null || n.Null) continue;
-                CallM(ec, "CloseCell", q, Opposite(d));
+                for (int j = 0; j < N; j++)
+                {
+                    IntVector2 b = new IntVector2(x0 + i, z0 + j);
+                    int bin = 0;
+                    foreach (Direction d in dirs)
+                    {
+                        IntVector2 q = b + d.ToIntVector2();
+                        bool inside = q.x >= x0 && q.x < x0 + N && q.z >= z0 && q.z < z0 + N;
+                        if (!inside) bin |= 1 << (int)d;
+                    }
+                    CallM(ec, "CreateCell", bin, room.transform, b, room);
+                }
+            }
+
+            // 外周の外側にあるマス（あれば）の、こちら側の壁を閉じる（ドアにする所は除く）
+            for (int i = 0; i < N; i++)
+            {
+                for (int j = 0; j < N; j++)
+                {
+                    IntVector2 b = new IntVector2(x0 + i, z0 + j);
+                    foreach (Direction d in dirs)
+                    {
+                        IntVector2 q = b + d.ToIntVector2();
+                        if (q.x >= x0 && q.x < x0 + N && q.z >= z0 && q.z < z0 + N) continue;
+                        if (b.x == bestDoorCell.x && b.z == bestDoorCell.z && d == bestDir) continue;
+                        if (!ec.ContainsCoordinates(q)) continue;
+                        Cell n = ec.CellFromPosition(q);
+                        if (n == null || n.Null) continue;
+                        CallM(ec, "CloseCell", q, Opposite(d));
+                    }
+                }
             }
 
             // つなぐ側の壁を開けて、ドアを付ける
-            CallM(ec, "ConnectCells", bestPos, bestDir);
-            BuildDoor(ec, bestPos, bestDir);
+            CallM(ec, "ConnectCells", bestDoorCell, bestDir);
+            BuildDoor(ec, bestDoorCell, bestDir);
 
-            // 明かり（自分のいる廊下のマスと同じ色・強さ）
+            // 明かり（自分のいる廊下のマスと同じ色・強さ）を、3×3 の真ん中に付ける
             try
             {
-                Cell nc = ec.CellFromPosition(bestPos);
+                Cell mid = ec.CellFromPosition(new IntVector2(x0 + N / 2, z0 + N / 2));
                 Color col = Color.white;
                 int strength = 6;
                 object lc = DoorBurner.GetRaw(playerCell, "lightColor");
                 object ls = DoorBurner.GetRaw(playerCell, "lightStrength");
                 if (lc is Color) col = (Color)lc;
                 if (ls is int && (int)ls > 0) strength = (int)ls;
-                CallM(ec, "GenerateLight", nc, col, strength);
+                CallM(ec, "GenerateLight", mid, col, strength);
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); }
         }
@@ -186,7 +234,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
 
-        MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: SafeRoom at {bestPos.x},{bestPos.z}, door toward {bestDir}. No Portal Poster.");
+        MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
         PlayUseSound();
         Destroy(gameObject);
         return true;
