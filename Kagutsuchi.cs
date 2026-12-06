@@ -1578,12 +1578,14 @@ public class ElevatorGateSync : MonoBehaviour
         {
             if (el.GetComponent<ElevatorFireGuard>() == null) // 燃えている間は触らない
             {
-                Animator an = fiAnim != null ? fiAnim.GetValue(el) as Animator : null;
+                // Animator は、このプロジェクトが AnimationModule を参照していないので、リフレクションで呼ぶ
+                object an = fiAnim != null ? fiAnim.GetValue(el) : null;
                 if (an != null)
                 {
                     bool open = el.GateIsOpen;
                     // アニメーションが再生し終わった後の見た目へ（開いているなら Open の最後、閉じているなら Close の最後）
-                    an.Play(open ? "Open" : "Close", 0, 1f);
+                    System.Reflection.MethodInfo play = an.GetType().GetMethod("Play", new System.Type[] { typeof(string), typeof(int), typeof(float) });
+                    if (play != null) play.Invoke(an, new object[] { open ? "Open" : "Close", 0, 1f });
                 }
             }
         }
