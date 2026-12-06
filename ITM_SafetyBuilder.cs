@@ -81,6 +81,9 @@ public class ITM_SafetyBuilder : Item
         {
             // 4方向すべて壁（bin 15）にして、SafetyRoom に所属させる
             CallM(ec, "SwapCell", pos, room, 15);
+            // 元の部屋が「開けた部屋」だと、マスが元の開放グループ（open / openTileGroup）に残り、
+            // 入った途端に元の部屋全体が地図に出てしまう。グループから外す
+            DetachFromOpenGroup(ec.CellFromPosition(pos));
             // 隣のマスの、こちら側の壁も閉じる
             CallM(ec, "CloseSurroundingCells", pos);
 
@@ -129,6 +132,7 @@ public class ITM_SafetyBuilder : Item
         }
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
+        RefreshMap(ec, room, snaps);
 
         // 1マスのときも、ポータルポスターは出さない（ドアで出入りできる）
 
@@ -366,6 +370,7 @@ public class ITM_SafetyBuilder : Item
         }
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
+        RefreshMap(ec, room, snaps);
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
         Destroy(gameObject);
@@ -411,6 +416,46 @@ public class ITM_SafetyBuilder : Item
             if (cm != null && chunk != null) CallM(cm, "UpdateChunk", chunk.Id);
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] UpdateChunk: " + ex.Message); }
+    }
+
+    /// <summary>マスを「開けた部屋」の開放グループから外す（SwapCell は open / openTileGroup を消さない）。</summary>
+    static void DetachFromOpenGroup(Cell c)
+    {
+        try
+        {
+            if (c == null) return;
+            object grp = DoorBurner.GetRaw(c, "openTileGroup");
+            if (grp != null)
+            {
+                object list = DoorBurner.GetRaw(grp, "cells");
+                if (list != null) { try { CallM(list, "Remove", c); } catch { } }
+            }
+            DoorBurner.SetRaw(c, "openTileGroup", null);
+            DoorBurner.SetRaw(c, "open", false);
+            DoorBurner.SetRaw(c, "excludeFromOpen", true);
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] DetachFromOpenGroup: " + ex.Message); }
+    }
+
+    /// <summary>地図を更新する。新しい部屋のマスはその場で描画し（入ってから出るのを待たない）、
+    /// 壁が変わった隣のマス・元のマスは、すでに地図に出ているものだけ描き直す。</summary>
+    static void RefreshMap(EnvironmentController ec, RoomController room, List<CellSnap> snaps)
+    {
+        try
+        {
+            object map = ec.map;
+            if (map == null) return;
+            if (room.cells != null)
+                foreach (Cell c in new List<Cell>(room.cells))
+                    if (c != null && !c.Null) CallM(map, "Find", c.position.x, c.position.z, c.ConstBin, room);
+            foreach (CellSnap sn in snaps)
+            {
+                Cell c = ec.CellFromPosition(sn.pos);
+                if (c == null || c.Null || c.room == null) continue;
+                CallM(map, "UpdateTile", c.position.x, c.position.z, c.ConstBin, c.room);
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] RefreshMap: " + ex.GetType().Name + ": " + ex.Message); }
     }
 
     struct CellSnap { public IntVector2 pos; public int bin; public RoomController room; }
