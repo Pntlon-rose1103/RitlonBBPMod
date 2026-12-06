@@ -494,6 +494,10 @@ public class ITM_SafetyBuilder : Item
         {
             SafeRoomGuard g = room.gameObject.AddComponent<SafeRoomGuard>();
             g.ec = ec; g.room = room; g.exitPos = exitPos;
+            // Destroy した物は、フレームの終わりまで null にならないので、数フレーム後に
+            // 区画（Chunk）・マスの renderers 一覧から、消えた Renderer をまとめて外す（Chunk.Render の NullReference 対策）
+            RendererSweep sw = room.gameObject.AddComponent<RendererSweep>();
+            sw.ec = ec;
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] AttachGuard: " + ex.Message); }
     }
@@ -1144,5 +1148,67 @@ public class SafeRoomGuard : MonoBehaviour
             }
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Guard: " + ex.Message); enabled = false; }
+    }
+}
+
+
+/// <summary>
+/// SafeRoom を作った数フレーム後と、少し後にもう一度、すべての Chunk とマスの renderers 一覧から
+/// 消えた（null になった）Renderer を取り除く。
+/// 椅子・机・窓・元の照明器具などを Destroy すると、一覧に null が残り、Chunk.Render で例外が出るため。
+/// </summary>
+public class RendererSweep : MonoBehaviour
+{
+    public EnvironmentController ec;
+    static readonly FieldInfo fiCellRend = typeof(Cell).GetField("renderers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    static readonly FieldInfo fiChunkRend = typeof(Chunk).GetField("renderers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    static readonly FieldInfo fiChunks = typeof(CullingManager).GetField("allChunks", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    int frames = 0;
+    int pass = 0;
+    float timer = 0f;
+
+    void Update()
+    {
+        frames++;
+        timer += Time.deltaTime;
+        if (pass == 0 && frames >= 3) { Sweep(); pass = 1; }
+        else if (pass == 1 && timer >= 2f) { Sweep(); Destroy(this); }
+    }
+
+    void Sweep()
+    {
+        int removed = 0;
+        try
+        {
+            if (ec == null) return;
+            if (fiCellRend != null)
+                foreach (Cell c in ec.AllCells())
+                {
+                    if (c == null) continue;
+                    List<Renderer> l = fiCellRend.GetValue(c) as List<Renderer>;
+                    if (l != null) removed += l.RemoveAll(r => r == null);
+                }
+            object cmObj = DoorBurner.GetRaw(ec, "cullingManager");
+            if (cmObj != null && fiChunks != null && fiChunkRend != null)
+            {
+                // allChunks（部屋の区画を含む）と、廊下の区画（hallChunk の配列）の両方
+                System.Collections.IEnumerable[] sources = {
+                    fiChunks.GetValue(cmObj) as System.Collections.IEnumerable,
+                    DoorBurner.GetRaw(cmObj, "hallChunk") as System.Collections.IEnumerable };
+                foreach (System.Collections.IEnumerable en in sources)
+                {
+                    if (en == null) continue;
+                    foreach (object o in en)
+                    {
+                        Chunk ch = o as Chunk;
+                        if (ch == null) continue;
+                        List<Renderer> l = fiChunkRend.GetValue(ch) as List<Renderer>;
+                        if (l != null) removed += l.RemoveAll(r => r == null);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] RendererSweep: " + ex.Message); }
+        if (removed > 0) MyPlugin.Log.LogInfo($"[SafetyBuilder] Swept {removed} destroyed renderer reference(s).");
     }
 }
