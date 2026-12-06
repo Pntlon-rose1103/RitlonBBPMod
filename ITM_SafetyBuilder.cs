@@ -95,6 +95,9 @@ public class ITM_SafetyBuilder : Item
             }
             MyPlugin.Log.LogInfo($"[SafetyBuilder] Single cell SafeRoom at {pos.x},{pos.z}: {doors} door(s).");
 
+            // 他のキャラクターが入れないようにする（SafeRoom の部屋の機能を、生成の完了時と同じように呼ぶ）
+            FinishRoomFunctions(room);
+
             // 壁・ドアが変わったので、描画の最適化（カリング）の区画を更新
             Cell nc0 = ec.CellFromPosition(pos);
             if (nc0 != null && nc0.HasChunk) UpdateCulling(ec, nc0.Chunk);
@@ -275,6 +278,9 @@ public class ITM_SafetyBuilder : Item
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Chunk attach: " + ex); }
 
+            // 他のキャラクターが入れないようにする（SafeRoom の部屋の機能を、生成の完了時と同じように呼ぶ）
+            FinishRoomFunctions(room);
+
             // 診断：各マスの状態（壁が見えない原因調べ）
             try
             {
@@ -338,6 +344,20 @@ public class ITM_SafetyBuilder : Item
             MyPlugin.Log.LogInfo($"[SafetyBuilder] Loaded tile manually at {pos.x},{pos.z}.");
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] EnsureTile: " + ex.Message); }
+    }
+
+    /// <summary>部屋の機能（SafeRoomRoomFunction）の OnGenerationFinished を呼ぶ。
+    /// 中身は「外の部屋のマスからこの部屋への移動を塞ぐ」「境目に、他のキャラクターだけ止める壁を置く」など。</summary>
+    static void FinishRoomFunctions(RoomController room)
+    {
+        try
+        {
+            object fn = DoorBurner.GetRaw(room, "functions");
+            if (fn == null) { MyPlugin.Log.LogWarning("[SafetyBuilder] room.functions is null — NPCs may enter."); return; }
+            CallM(fn, "OnGenerationFinished");
+            MyPlugin.Log.LogInfo("[SafetyBuilder] Room functions finished (NPC blocking applied).");
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] OnGenerationFinished: " + ex); }
     }
 
     static void UpdateCulling(EnvironmentController ec, Chunk chunk)
