@@ -9,6 +9,7 @@ using UnityEngine;
 /// Safety Builder。使うと、プレイヤーがいるセル1マスが SafeRoom（Level Studio の "saferoom" と同じ
 /// 見た目・同じ部屋の機能）に上書きされ、その中にポータルポスター（アイテム）が出る。
 /// 4方向すべて壁で囲まれるので、出るにはポータルポスターを使う。
+/// ただし廊下で使った場合は、最も近い「何もない場所」に SafeRoom を作り、面している廊下・部屋とドアでつなぐ（ポータルポスターは出ない）。
 /// SafeRoom の定義（Level Loader の "saferoom"）:
 ///   category = Buffer, type = Room, 床=HallFloor / 壁=ElevatorBack / 天井=ElevatorCeiling,
 ///   ドア=SafeRoomDoorSet, 部屋の機能=SafeRoomRoomFunction。
@@ -31,6 +32,10 @@ public class ITM_SafetyBuilder : Item
         Cell cell = ec.CellFromPosition(pm.transform.position);
         if (cell == null || cell.Null) return false;
 
+        // 廊下で使った場合は、近くの何もない場所に SafeRoom とドアを作る（ポータルポスターは出ない）
+        if (cell.room != null && cell.room.type == RoomType.Hall)
+            return UseInHall(pm, ec, cell);
+
         // ドアのあるマスは、囲うとドアだけが浮くので使えない
         if (cell.doorHere)
         {
@@ -45,7 +50,7 @@ public class ITM_SafetyBuilder : Item
         }
 
         RoomController room;
-        try { room = CreateRoom(ec, cell); }
+        try { room = CreateRoom(ec, cell.position); }
         catch (Exception ex)
         {
             MyPlugin.Log.LogError($"[SafetyBuilder] CreateRoom failed: {ex.GetType().Name}: {ex.Message}");
@@ -76,9 +81,149 @@ public class ITM_SafetyBuilder : Item
     }
 
     // ------------------------------------------------------------------ //
+    //  廊下で使った場合: 最も近い「何もない場所」に SafeRoom を作り、面している廊下・部屋とドアでつなぐ
+    // ------------------------------------------------------------------ //
+    static bool UseInHall(PlayerManager pm, EnvironmentController ec, Cell playerCell)
+    {
+        object sizeObj = DoorBurner.GetRaw(ec, "levelSize");
+        if (!(sizeObj is IntVector2))
+        {
+            MyPlugin.Log.LogWarning("[SafetyBuilder] levelSize not found.");
+            return false;
+        }
+        IntVector2 size = (IntVector2)sizeObj;
+        const float CELL = 10f;
+
+        Direction[] dirs = { Direction.North, Direction.East, Direction.South, Direction.West };
+        Vector3 here = pm.transform.position;
+
+        bool found = false;
+        IntVector2 bestPos = new IntVector2(0, 0);
+        Direction bestDir = Direction.North; // 新しいマスから、つなぐ相手のマスへの向き
+        float bestDist = float.MaxValue;
+
+        for (int x = 0; x < size.x; x++)
+        {
+            for (int z = 0; z < size.z; z++)
+            {
+                IntVector2 p = new IntVector2(x, z);
+                Cell c = ec.CellFromPosition(p);
+                if (c == null || !c.Null) continue; // すでに何かある
+
+                foreach (Direction d in dirs)
+                {
+                    IntVector2 q = p + d.ToIntVector2();
+                    if (!ec.ContainsCoordinates(q)) continue;
+                    Cell n = ec.CellFromPosition(q);
+                    if (n == null || n.Null || n.room == null) continue;
+                    if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
+
+                    Vector3 center = n.CenterWorldPosition;
+                    center.x += (p.x - q.x) * CELL;
+                    center.z += (p.z - q.z) * CELL;
+                    float dist = (new Vector3(center.x, here.y, center.z) - here).sqrMagnitude;
+                    if (dist < bestDist)
+                    {
+                        bestDist = dist; bestPos = p; bestDir = d; found = true;
+                    }
+                }
+            }
+        }
+
+        if (!found)
+        {
+            MyPlugin.Log.LogInfo("[SafetyBuilder] No empty spot next to a hall/room found.");
+            return false;
+        }
+
+        RoomController room;
+        try { room = CreateRoom(ec, bestPos); }
+        catch (Exception ex)
+        {
+            MyPlugin.Log.LogError($"[SafetyBuilder] CreateRoom failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+        if (room == null) return false;
+
+        try
+        {
+            // 4方向すべて壁のマスを作る
+            CallM(ec, "CreateCell", 15, room.transform, bestPos, room);
+
+            // つなぐ方向以外の隣（あれば）の、こちら側の壁を閉じる
+            foreach (Direction d in dirs)
+            {
+                if (d == bestDir) continue;
+                IntVector2 q = bestPos + d.ToIntVector2();
+                if (!ec.ContainsCoordinates(q)) continue;
+                Cell n = ec.CellFromPosition(q);
+                if (n == null || n.Null) continue;
+                CallM(ec, "CloseCell", q, Opposite(d));
+            }
+
+            // つなぐ側の壁を開けて、ドアを付ける
+            CallM(ec, "ConnectCells", bestPos, bestDir);
+            BuildDoor(ec, bestPos, bestDir);
+
+            // 明かり（自分のいる廊下のマスと同じ色・強さ）
+            try
+            {
+                Cell nc = ec.CellFromPosition(bestPos);
+                Color col = Color.white;
+                int strength = 6;
+                object lc = DoorBurner.GetRaw(playerCell, "lightColor");
+                object ls = DoorBurner.GetRaw(playerCell, "lightStrength");
+                if (lc is Color) col = (Color)lc;
+                if (ls is int && (int)ls > 0) strength = (int)ls;
+                CallM(ec, "GenerateLight", nc, col, strength);
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); }
+        }
+        catch (Exception ex)
+        {
+            MyPlugin.Log.LogError($"[SafetyBuilder] Build in hall failed: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        try { CallM(ec, "RecalculateNavigation"); } catch { }
+
+        MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: SafeRoom at {bestPos.x},{bestPos.z}, door toward {bestDir}. No Portal Poster.");
+        PlayUseSound();
+        Destroy(gameObject);
+        return true;
+    }
+
+    static Direction Opposite(Direction d)
+    {
+        return (Direction)(((int)d + 2) % 4);
+    }
+
+    /// <summary>新しい SafeRoom のマスから dir 方向の壁に、普通のドアを付ける（LevelBuilder.BuildDoorPlacement と同じ手順）。</summary>
+    static void BuildDoor(EnvironmentController ec, IntVector2 pos, Direction dir)
+    {
+        StandardDoor pre = null;
+        foreach (StandardDoor d in Resources.FindObjectsOfTypeAll<StandardDoor>())
+        {
+            if (d == null) continue;
+            if (!d.gameObject.scene.IsValid()) { pre = d; break; } // アセット側（シーン外のプレハブ）を優先
+            if (pre == null) pre = d;
+        }
+        if (pre == null)
+        {
+            MyPlugin.Log.LogWarning("[SafetyBuilder] StandardDoor prefab not found — no door built.");
+            return;
+        }
+
+        StandardDoor door = UnityEngine.Object.Instantiate(pre);
+        door.gameObject.SetActive(true);
+        Cell cell = ec.CellFromPosition(pos);
+        CallM(ec, "SetupDoor", door, cell, dir);
+        door.Initialize();
+    }
+
+    // ------------------------------------------------------------------ //
     //  SafetyRoom（RoomController）を作る
     // ------------------------------------------------------------------ //
-    static RoomController CreateRoom(EnvironmentController ec, Cell cell)
+    static RoomController CreateRoom(EnvironmentController ec, IntVector2 at)
     {
         Texture2D flor = FindTexture(FLOOR_TEX);
         Texture2D wall = FindTexture(WALL_TEX);
@@ -118,7 +263,7 @@ public class ITM_SafetyBuilder : Item
         DoorBurner.SetRaw(room, "florTex", flor);
         DoorBurner.SetRaw(room, "wallTex", wall);
         DoorBurner.SetRaw(room, "ceilTex", ceil);
-        DoorBurner.SetRaw(room, "position", cell.position);
+        DoorBurner.SetRaw(room, "position", at);
         DoorBurner.SetRaw(room, "size", new IntVector2(1, 1));
         DoorBurner.SetRaw(room, "maxSize", new IntVector2(1, 1));
 
@@ -137,12 +282,28 @@ public class ITM_SafetyBuilder : Item
         StandardDoorMats mats = FindDoorMats();
         if (mats != null) DoorBurner.SetRaw(room, "doorMats", mats);
 
-        // 床・壁・天井のテクスチャを焼く（ドア用テクスチャは作らない）
-        CallM(room, "GenerateTextureAtlas", 256);
+        // 床・壁・天井のテクスチャを焼く。ドア素材があれば、ドア用テクスチャも作る
+        if (mats != null)
+            CallM(room, "GenerateTextureAtlas");
+        else
+        {
+            CallM(room, "GenerateTextureAtlas", 256);
+            // ドア素材が見つからないときは、他の部屋の生成済みドア素材を借りる
+            foreach (RoomController r in ec.rooms)
+            {
+                if (r == null || r == room) continue;
+                object shut = DoorBurner.GetRaw(r, "generatedDoorShutMaterial");
+                object open = DoorBurner.GetRaw(r, "generatedDoorOpenMaterial");
+                if (shut == null || open == null) continue;
+                DoorBurner.SetRaw(room, "generatedDoorShutMaterial", shut);
+                DoorBurner.SetRaw(room, "generatedDoorOpenMaterial", open);
+                break;
+            }
+        }
 
         AttachFunctionContainer(room);
 
-        MyPlugin.Log.LogInfo($"[SafetyBuilder] SafetyRoom created at {cell.position.x},{cell.position.z} (prefab={fromPrefab}, doorMats={(mats != null)}).");
+        MyPlugin.Log.LogInfo($"[SafetyBuilder] SafetyRoom created at {at.x},{at.z} (prefab={fromPrefab}, doorMats={(mats != null)}).");
         return room;
     }
 
