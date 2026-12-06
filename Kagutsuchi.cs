@@ -50,14 +50,14 @@ public class Kagutsuchi : NPC
     // マスごとの炎（炎が消えるまで同じマスには出さない）
     static readonly Dictionary<long, FireWall> fires = new Dictionary<long, FireWall>();
     // 既に燃やしたドア／窓
-    static readonly HashSet<Door> burnt = new HashSet<Door>();
+    static readonly HashSet<Component> burnt = new HashSet<Component>(); // Door / RotoHall
 
     float tickTimer = 0f;
     float doorRefreshTimer = 0f;
     bool tinted = false;
     readonly List<DoorEntry> doorCache = new List<DoorEntry>();
 
-    struct DoorEntry { public Door door; public Vector3 center; }
+    struct DoorEntry { public Door door; public RotoHall roto; public Vector3 center; }
 
     public override void Initialize()
     {
@@ -68,6 +68,7 @@ public class Kagutsuchi : NPC
         burnt.Clear();
         ElevatorBurner.Reset();
         DoorBurner.ResetRecords();
+        RotoBurner.ResetRecords();
         SetMoveSpeed(WANDER_SPEED);
         behaviorStateMachine.ChangeState(new KagutsuchiState_Wander(this));
         TryAddMapIcon();
@@ -273,6 +274,17 @@ public class Kagutsuchi : NPC
         for (int i = doorCache.Count - 1; i >= 0; i--)
         {
             DoorEntry e = doorCache[i];
+            if (e.roto != null)
+            {
+                if (burnt.Contains(e.roto)) { doorCache.RemoveAt(i); continue; }
+                Vector3 rd = e.center - me;
+                rd.y = 0f;
+                if (rd.magnitude > BURN_RANGE) continue;
+                if (!RotoBurner.Burn(e.roto)) continue; // 回転中は、止まるまで待つ
+                burnt.Add(e.roto);
+                doorCache.RemoveAt(i);
+                continue;
+            }
             if (e.door == null) { doorCache.RemoveAt(i); continue; }
             if (burnt.Contains(e.door)) { doorCache.RemoveAt(i); continue; }
 
@@ -299,9 +311,22 @@ public class Kagutsuchi : NPC
     {
         if (burnt.Count == 0) return;
         Vector3 me = transform.position;
-        foreach (Door door in new List<Door>(burnt))
+        foreach (Component comp in new List<Component>(burnt))
         {
-            if (door == null) { burnt.Remove(door); continue; }
+            if (comp == null) { burnt.Remove(comp); continue; }
+            RotoHall roto = comp as RotoHall;
+            if (roto != null)
+            {
+                Vector3 rc = RotoBurner.GetCenter(roto);
+                Vector3 rd = rc - me;
+                rd.y = 0f;
+                if (rd.magnitude > BURN_RANGE) continue;
+                RotoBurner.Restore(roto);
+                burnt.Remove(comp);
+                continue;
+            }
+            Door door = comp as Door;
+            if (door == null) { burnt.Remove(comp); continue; }
             Vector3 center;
             if (!DoorBurner.TryGetCenter(door, out center)) continue;
             Vector3 d = center - me;
@@ -309,7 +334,7 @@ public class Kagutsuchi : NPC
             if (d.magnitude > (door is Window ? WINDOW_RANGE : BURN_RANGE)) continue;
 
             DoorBurner.Restore(door);
-            burnt.Remove(door); // 消火モードが終わったら、また燃やせる
+            burnt.Remove(comp); // 消火モードが終わったら、また燃やせる
         }
     }
 
@@ -319,11 +344,17 @@ public class Kagutsuchi : NPC
         foreach (Door d in FindObjectsOfType<Door>())
         {
             if (d == null || burnt.Contains(d)) continue;
-            // 普通のドア・スイングドア・窓・エレベーターのドア（ロックダウンのドアなどは対象外）
-            if (!(d is StandardDoor) && !(d is SwingDoor) && !(d is Window) && !(d is ElevatorDoor)) continue;
+            // 普通のドア・スイングドア・窓・エレベーターのドア・ロックダウン系のドア（Zone 1〜4 など含む）
+            if (!(d is StandardDoor) && !(d is SwingDoor) && !(d is Window) && !(d is ElevatorDoor) && !DoorBurner.IsLockdown(d)) continue;
             Vector3 center;
             if (!DoorBurner.TryGetCenter(d, out center)) continue;
             doorCache.Add(new DoorEntry { door = d, center = center });
+        }
+        // ロトホール
+        foreach (RotoHall r in FindObjectsOfType<RotoHall>())
+        {
+            if (r == null || burnt.Contains(r)) continue;
+            doorCache.Add(new DoorEntry { roto = r, center = RotoBurner.GetCenter(r) });
         }
     }
 
@@ -699,6 +730,15 @@ public static class DoorBurner
 
     static Texture2D clearTex;
 
+    // ロックダウン系のドア（LockdownDoor と、それを継ぐ Zone 1〜4 など）
+    public static bool IsLockdown(Door d)
+    {
+        if (d == null) return false;
+        if (d is LockdownDoor) return true;
+        string n = d.GetType().Name;
+        return n.IndexOf("Lockdown", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
     static Texture2D ClearTex
     {
         get
@@ -750,6 +790,10 @@ public static class DoorBurner
                 if (fiBreakable != null) fiBreakable.SetValue(w, true); // 割れない窓も割る
                 w.Break(false);
             }
+            else if (IsLockdown(d))
+            {
+                d.Open(true, false); // ロックダウンのドアは「上がった状態」＝開いた状態にする
+            }
             else
             {
                 d.OpenTimed(1000000f, false); // 実質ずっと開けっぱなし
@@ -775,6 +819,8 @@ public static class DoorBurner
         public Dictionary<string, Material[]> overlays = new Dictionary<string, Material[]>();
         public Collider[] colliders;
         public bool[] colliderEnabled;
+        public Renderer[] liftRenderers;   // ロックダウンのドア本体の絵
+        public bool[] liftRendererEnabled;
     }
     static readonly Dictionary<Door, BurnRecord> records = new Dictionary<Door, BurnRecord>();
     static readonly System.Reflection.FieldInfo fiBroken = AccessTools.Field(typeof(Window), "broken");
@@ -803,6 +849,17 @@ public static class DoorBurner
             rec.colliderEnabled = new bool[rec.colliders.Length];
             for (int i = 0; i < rec.colliders.Length; i++)
                 rec.colliderEnabled[i] = rec.colliders[i] != null && rec.colliders[i].enabled;
+        }
+        if (IsLockdown(d))
+        {
+            Component body = GetField<Component>(d, "door");
+            if (body != null)
+            {
+                rec.liftRenderers = body.GetComponentsInChildren<Renderer>(true);
+                rec.liftRendererEnabled = new bool[rec.liftRenderers.Length];
+                for (int i = 0; i < rec.liftRenderers.Length; i++)
+                    rec.liftRendererEnabled[i] = rec.liftRenderers[i] != null && rec.liftRenderers[i].enabled;
+            }
         }
         records[d] = rec;
     }
@@ -834,12 +891,25 @@ public static class DoorBurner
                     for (int i = 0; i < rec.colliders.Length; i++)
                         if (rec.colliders[i] != null) rec.colliders[i].enabled = rec.colliderEnabled[i];
 
+                if (rec.liftRenderers != null && rec.liftRendererEnabled != null)
+                    for (int i = 0; i < rec.liftRenderers.Length; i++)
+                        if (rec.liftRenderers[i] != null) rec.liftRenderers[i].enabled = rec.liftRendererEnabled[i];
+
                 records.Remove(d);
             }
 
             Window w = d as Window;
             if (w != null && fiBroken != null) fiBroken.SetValue(w, false);
-            d.Shut(); // 閉じて、絵（閉じた状態）も張り直す
+            if (IsLockdown(d))
+            {
+                // ロックダウンのドアは、復元後も「上がった状態」（通れる）にする
+                d.Open(true, false);
+                ForceLifted(d);
+            }
+            else
+            {
+                d.Shut(); // 閉じて、絵（閉じた状態）も張り直す
+            }
 
             MyPlugin.Log.LogInfo($"[Kagutsuchi] Restored {d.GetType().Name} at {d.transform.position}");
         }
@@ -887,6 +957,74 @@ public static class DoorBurner
         if (cols != null)
             foreach (Collider c in cols)
                 if (c != null) c.enabled = false;
+
+        // 4) ロックダウンのドア: 上げて、ドア本体の絵を消す
+        if (IsLockdown(d))
+        {
+            ForceLifted(d);
+            Component body = GetField<Component>(d, "door");
+            if (body != null)
+                foreach (Renderer r in body.GetComponentsInChildren<Renderer>(true))
+                    if (r != null) r.enabled = false;
+        }
+    }
+
+    // ロックダウンのドアを「上がった状態」にする（位置を元の高さへ、当たり判定を無効化）
+    static void ForceLifted(Door d)
+    {
+        try
+        {
+            Component body = GetField<Component>(d, "door");
+            System.Reflection.FieldInfo fh = FindField(d.GetType(), "originalHeight");
+            if (body != null && fh != null)
+            {
+                Vector3 p = body.transform.position;
+                p.y = (float)fh.GetValue(d);
+                body.transform.position = p;
+            }
+            Collider c = GetField<Collider>(d, "collider");
+            if (c != null) c.enabled = false;
+        }
+        catch { }
+    }
+
+    public static System.Reflection.FieldInfo FindField(System.Type type, string name)
+    {
+        System.Reflection.FieldInfo f = null;
+        for (System.Type t = type; t != null && f == null; t = t.BaseType)
+            f = t.GetField(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
+        return f;
+    }
+
+    public static object GetRaw(object o, string name)
+    {
+        try
+        {
+            System.Reflection.FieldInfo f = FindField(o.GetType(), name);
+            return f != null ? f.GetValue(o) : null;
+        }
+        catch { return null; }
+    }
+
+    public static void SetRaw(object o, string name, object value)
+    {
+        try
+        {
+            System.Reflection.FieldInfo f = FindField(o.GetType(), name);
+            if (f != null) f.SetValue(o, value);
+        }
+        catch { }
+    }
+
+    public static void Invoke(object o, string method)
+    {
+        for (System.Type t = o.GetType(); t != null; t = t.BaseType)
+        {
+            System.Reflection.MethodInfo m = t.GetMethod(method,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly,
+                null, System.Type.EmptyTypes, null);
+            if (m != null) { m.Invoke(o, null); return; }
+        }
     }
 
     static Material MakeClear(Material source)
@@ -925,6 +1063,91 @@ public static class DoorBurner
     }
 }
 
+// =====================================================================
+// ロトホールを燃やす
+//   ・燃やす: 円柱を消し、全方向の壁（通行止め）を外す。回転ボタンは効かなくする。
+//   ・復元  : 円柱を戻し、バニラと同じ手順（Block → Unblock）で、元の向きの通路に戻す。
+//             向き（currentDir）は燃やしている間も変えないので、必ず元の向きで復元される。
+// =====================================================================
+public static class RotoBurner
+{
+    class Rec { public GameObject cyl; public bool wasActive; }
+    static readonly Dictionary<RotoHall, Rec> records = new Dictionary<RotoHall, Rec>();
+
+    public static void ResetRecords() { records.Clear(); }
+
+    public static Vector3 GetCenter(RotoHall r)
+    {
+        Cell c = DoorBurner.GetRaw(r, "tile") as Cell;
+        return c != null ? c.FloorWorldPosition : r.transform.position;
+    }
+
+    // 回転中は燃やせない（false を返し、止まってから再挑戦する）
+    public static bool Burn(RotoHall r)
+    {
+        if (r == null) return false;
+        try
+        {
+            object mv = DoorBurner.GetRaw(r, "moving");
+            if (mv is bool && (bool)mv) return false;
+
+            if (!records.ContainsKey(r))
+            {
+                Rec rec = new Rec();
+                Component cyl = DoorBurner.GetRaw(r, "cylinder") as Component;
+                if (cyl != null)
+                {
+                    rec.cyl = cyl.gameObject;
+                    rec.wasActive = rec.cyl.activeSelf;
+                    rec.cyl.SetActive(false);
+                }
+                records[r] = rec;
+            }
+
+            DoorBurner.Invoke(r, "UnblockAll");
+            DoorBurner.SetRaw(r, "moving", true); // 回転ボタンを効かなくする（Rotate は moving 中は何もしない）
+
+            MyPlugin.Log.LogInfo("[Kagutsuchi] Burned RotoHall at " + r.transform.position);
+            return true;
+        }
+        catch (System.Exception ex)
+        {
+            MyPlugin.Log.LogError("[Kagutsuchi] RotoHall burn failed: " + ex);
+            return false;
+        }
+    }
+
+    public static void Restore(RotoHall r)
+    {
+        if (r == null) return;
+        try
+        {
+            Rec rec;
+            if (records.TryGetValue(r, out rec))
+            {
+                if (rec.cyl != null) rec.cyl.SetActive(rec.wasActive);
+                records.Remove(r);
+            }
+
+            // 円柱の向きを、記憶している現在の向きに合わせ直す
+            object dirObj = DoorBurner.GetRaw(r, "currentDir");
+            Component cyl2 = DoorBurner.GetRaw(r, "cylinder") as Component;
+            if (dirObj is Direction && cyl2 != null)
+                cyl2.transform.rotation = Directions.ToRotation((Direction)dirObj);
+
+            DoorBurner.SetRaw(r, "moving", false);
+            DoorBurner.Invoke(r, "Block");   // いったん全方向を塞ぎ…
+            DoorBurner.Invoke(r, "Unblock"); // …現在の向きの通路だけを開ける（バニラの初期化と同じ手順）
+
+            MyPlugin.Log.LogInfo("[Kagutsuchi] Restored RotoHall at " + r.transform.position);
+        }
+        catch (System.Exception ex)
+        {
+            MyPlugin.Log.LogError("[Kagutsuchi] RotoHall restore failed: " + ex);
+        }
+    }
+}
+
 // 燃やしたドア／窓が元に戻らないよう見張る
 public class BurntDoor : MonoBehaviour
 {
@@ -934,7 +1157,7 @@ public class BurntDoor : MonoBehaviour
     void Update()
     {
         timer += Time.deltaTime;
-        if (timer < 0.5f) return;
+        if (timer < (DoorBurner.IsLockdown(door) ? 0.1f : 0.5f)) return; // ロックダウンのドアは、素早く上げ直す
         timer = 0f;
         if (door == null) return;
 
