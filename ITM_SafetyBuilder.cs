@@ -90,7 +90,7 @@ public class ITM_SafetyBuilder : Item
         IntVector2 exitPos = pos;
         try
         {
-            RemoveDoors(overlap1); // 重なる窓・ドアは先に取り除く
+            RemoveDoors(ec, overlap1); // 重なる窓・ドアは先に取り除く
             // 4方向すべて壁（bin 15）にして、SafetyRoom に所属させる
             CallM(ec, "SwapCell", pos, room, 15);
             // 元の部屋が「開けた部屋」だと、マスが元の開放グループ（open / openTileGroup）に残り、
@@ -281,7 +281,7 @@ public class ITM_SafetyBuilder : Item
             List<IntVector2> footH = new List<IntVector2>();
             for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) footH.Add(new IntVector2(rx0 + i, rz0 + j));
             bool elevH;
-            RemoveDoors(DoorsTouching(footH, out elevH)); // 重なる窓・ドアは先に取り除く
+            RemoveDoors(ec, DoorsTouching(footH, out elevH)); // 重なる窓・ドアは先に取り除く
             // 3×3 のマスを作る。外周の側だけ壁（内側の境目は壁なし）
             for (int i = 0; i < N; i++)
             {
@@ -609,8 +609,13 @@ public class ITM_SafetyBuilder : Item
         return hit;
     }
 
-    static void RemoveDoors(List<Door> doors)
+    static void RemoveDoors(EnvironmentController ec, List<Door> doors)
     {
+        // 消す前に、描画の一覧から外す（残すと Chunk.Render で NullReferenceException になる）
+        HashSet<Renderer> doomed = new HashSet<Renderer>();
+        foreach (Door dr in doors)
+            if (dr != null) foreach (Renderer r in dr.GetComponentsInChildren<Renderer>(true)) doomed.Add(r);
+        if (doomed.Count > 0) PurgeRenderers(ec, doomed);
         foreach (Door dr in doors)
         {
             if (dr == null) continue;
@@ -677,6 +682,12 @@ public class ITM_SafetyBuilder : Item
 
             int removed = 0;
             HashSet<Transform> doomed = new HashSet<Transform>(targets);
+            // 消す物の Renderer を、描画の区画（Chunk）とマスの一覧から先に外す。
+            // 外さないと、消えた Renderer が一覧に残り、Chunk.Render で NullReferenceException になる
+            HashSet<Renderer> doomedRenderers = new HashSet<Renderer>();
+            foreach (Transform t in targets)
+                foreach (Renderer r in t.GetComponentsInChildren<Renderer>(true)) doomedRenderers.Add(r);
+            PurgeRenderers(ec, doomedRenderers);
             foreach (Transform t in targets)
             {
                 // 親も対象なら、親ごと消えるので、ここでは消さない
@@ -690,6 +701,59 @@ public class ITM_SafetyBuilder : Item
             if (removed > 0) MyPlugin.Log.LogInfo($"[SafetyBuilder] Removed {removed} chair/desk/locker object(s) around the Safe Room.");
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] ClearFurniture failed: " + ex.Message); }
+    }
+
+    /// <summary>消す Renderer（と、すでに消えた Renderer）を、すべての Chunk とマスの renderers 一覧から外す。</summary>
+    static void PurgeRenderers(EnvironmentController ec, HashSet<Renderer> doomed)
+    {
+        int purged = 0;
+        try
+        {
+            // マスごとの一覧
+            foreach (Cell c in ec.AllCells())
+            {
+                if (c == null) continue;
+                purged += PurgeList(DoorBurner.GetRaw(c, "renderers"), doomed);
+            }
+            // 区画ごとの一覧
+            object cm = DoorBurner.GetRaw(ec, "cullingManager");
+            if (cm != null)
+            {
+                List<object> chunks = new List<object>();
+                foreach (string fn in new string[] { "allChunks", "roomChunks" })
+                {
+                    object col = DoorBurner.GetRaw(cm, fn);
+                    System.Collections.IEnumerable en = col as System.Collections.IEnumerable;
+                    if (en == null) continue;
+                    foreach (object o in en)
+                    {
+                        if (o == null) continue;
+                        // Dictionary の場合は Value を取り出す
+                        PropertyInfo pv = o.GetType().GetProperty("Value");
+                        object ch = (pv != null && o.GetType().IsGenericType && o.GetType().Name.StartsWith("KeyValuePair")) ? pv.GetValue(o, null) : o;
+                        if (ch != null && !chunks.Contains(ch)) chunks.Add(ch);
+                    }
+                }
+                object hall = DoorBurner.GetRaw(cm, "hallChunk");
+                if (hall != null && !chunks.Contains(hall)) chunks.Add(hall);
+                foreach (object ch in chunks)
+                {
+                    purged += PurgeList(DoorBurner.GetRaw(ch, "renderers"), doomed);
+                    System.Collections.IEnumerable cells = DoorBurner.GetRaw(ch, "cells") as System.Collections.IEnumerable;
+                    if (cells == null) continue;
+                    foreach (object co in cells) if (co != null) purged += PurgeList(DoorBurner.GetRaw(co, "renderers"), doomed);
+                }
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] PurgeRenderers: " + ex.Message); }
+        MyPlugin.Log.LogInfo($"[SafetyBuilder] Purged {purged} renderer reference(s) from culling lists.");
+    }
+
+    static int PurgeList(object listObj, HashSet<Renderer> doomed)
+    {
+        List<Renderer> list = listObj as List<Renderer>;
+        if (list == null) return 0;
+        return list.RemoveAll(r => r == null || doomed.Contains(r));
     }
 
     static Direction Opposite(Direction d)
