@@ -488,11 +488,12 @@ public class ITM_SafetyBuilder : Item
                 if (lc == null || lc.gameObject.scene.IsValid()) continue; // アセット側（プレハブ）だけ
                 if (any == null) any = lc;
                 names.Add(lc.gameObject.name);
-                if (pre == null && lc.gameObject.name.IndexOf("cage", StringComparison.OrdinalIgnoreCase) >= 0) pre = lc;
+                // Caged Light は存在しない（ログで確認済み）。見た目が気に入っているので、LightBulbTestLight を使う
+                if (pre == null && lc.gameObject.name == "LightBulbTestLight") pre = lc;
             }
             if (pre == null)
             {
-                MyPlugin.Log.LogWarning("[SafetyBuilder] Caged Light prefab not found. LightController prefabs: " + string.Join(", ", names.ToArray()));
+                MyPlugin.Log.LogWarning("[SafetyBuilder] LightBulbTestLight prefab not found. LightController prefabs: " + string.Join(", ", names.ToArray()));
                 pre = any;
             }
             if (pre == null) return;
