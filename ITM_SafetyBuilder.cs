@@ -85,7 +85,7 @@ public class ITM_SafetyBuilder : Item
     // ------------------------------------------------------------------ //
     const int HALL_SIZE = 3; // 廊下で使った場合の SafeRoom の大きさ（3×3）
 
-    static bool UseInHall(PlayerManager pm, EnvironmentController ec, Cell playerCell)
+    bool UseInHall(PlayerManager pm, EnvironmentController ec, Cell playerCell)
     {
         object sizeObj = DoorBurner.GetRaw(ec, "levelSize");
         if (!(sizeObj is IntVector2))
