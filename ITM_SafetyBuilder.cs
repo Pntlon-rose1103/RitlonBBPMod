@@ -402,6 +402,7 @@ public class ITM_SafetyBuilder : Item
 
         RoomController room = UnityEngine.Object.Instantiate(pre, ec.transform);
         room.name = "SafetyRoom";
+        room.gameObject.SetActive(true); // 元のプレハブが非表示だと、複製も非表示になり、中のマス（壁・床）が全部出ない・当たり判定も無くなる
         room.transform.position = ec.transform.position;
         if (!fromPrefab)
         {
