@@ -473,6 +473,7 @@ public static class ModSettings
             RefreshDifficultyButtons();
             // 画面を開く処理の途中でボタンが非表示にされることがあるため、数フレームあとにも表示し直し、状態をログに出す
             MyPlugin.Instance.StartCoroutine(KeepDiffButtonsVisible());
+            StartCursorGuard();
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] difficulty UI failed: " + ex); }
     }
@@ -673,6 +674,7 @@ public static class ModSettings
         MyPlugin.Log.LogInfo("[ModSettings] Opened OPTIONS from Hide-and-Seek screen via '" + opt.gameObject.name + "'.");
         MyPlugin.Instance.StartCoroutine(JumpToDifficultyPage());
         MyPlugin.Instance.StartCoroutine(ReturnToHideSeekWhenClosed(snap));
+        StartCursorGuard();
     }
 
     // OPTIONS が閉じられたら（左上の戻る）、メインメニューではなく Hide-and-Seek の画面に戻す
@@ -727,6 +729,84 @@ public static class ModSettings
             yield break;
         }
         MyPlugin.Log.LogWarning("[ModSettings] Could not jump to the Difficulty page.");
+    }
+
+    // ---- カーソル消失の防止 ----
+    // タイトル画面のカーソル（CursorController）は、画面（CursorInitiator）が有効になるたびに作り直され、古いものは消える。
+    // Custom → OPTIONS → 戻る、で画面の表示を直接切り替えると、カーソルが消えたまま（または隠れたまま）になることがある。
+    // タイトル画面にいる間だけ見張り、トランジション中でないのにカーソルが無い／使えない／隠れている状態が続いたら、作り直す・表示し直す。
+    static bool cursorGuardRunning;
+
+    static void StartCursorGuard()
+    {
+        if (cursorGuardRunning || MyPlugin.Instance == null) return;
+        cursorGuardRunning = true;
+        MyPlugin.Instance.StartCoroutine(CursorGuard());
+    }
+
+    static IEnumerator CursorGuard()
+    {
+        PropertyInfo piCursor = AccessTools.Property(typeof(CursorController), "Instance");
+        MethodInfo miHide = AccessTools.Method(typeof(CursorController), "Hide");
+        MethodInfo miInit = AccessTools.Method(typeof(CursorInitiator), "Inititate");
+        PropertyInfo piTrans = AccessTools.Property(typeof(GlobalCam), "TransitionActive");
+        int noMenu = 0, bad = 0, hiddenCount = 0;
+        while (true)
+        {
+            yield return new WaitForSecondsRealtime(0.2f);
+            try
+            {
+                if (UnityEngine.Object.FindObjectOfType<MainMenu>() == null)
+                {
+                    if (++noMenu >= 10) break; // タイトル画面を離れた（約2秒）ので、見張りを終える
+                    continue;
+                }
+                noMenu = 0;
+
+                GlobalCam gc = UnityEngine.Object.FindObjectOfType<GlobalCam>();
+                if (gc != null && piTrans != null && (bool)piTrans.GetValue(gc, null)) { bad = 0; hiddenCount = 0; continue; } // トランジション中は触らない
+
+                CursorController cc = piCursor != null ? piCursor.GetValue(null, null) as CursorController : null;
+                Behaviour rc = cc != null ? DoorBurner.GetRaw(cc, "graphicRaycaster") as Behaviour : null;
+                bool valid = cc != null && cc.gameObject.activeInHierarchy && rc != null && rc.isActiveAndEnabled;
+
+                if (!valid)
+                {
+                    hiddenCount = 0;
+                    if (++bad < 2) continue; // 0.4秒以上続いたら直す
+                    CursorInitiator best = null; int bestOrder = int.MinValue;
+                    foreach (CursorInitiator ci in UnityEngine.Object.FindObjectsOfType<CursorInitiator>()) // 有効なものだけ
+                    {
+                        if (ci == null) continue;
+                        Canvas cv = ci.GetComponentInParent<Canvas>();
+                        int order = cv != null ? cv.sortingOrder : 0;
+                        if (best == null || order >= bestOrder) { best = ci; bestOrder = order; }
+                    }
+                    if (best != null && miInit != null)
+                    {
+                        miInit.Invoke(best, null);
+                        MyPlugin.Log.LogInfo("[ModSettings] Cursor was missing: recreated it on '" + best.gameObject.name + "'.");
+                    }
+                    bad = 0;
+                    continue;
+                }
+
+                bad = 0;
+                object hid = DoorBurner.GetRaw(cc, "hidden");
+                if (hid is bool && (bool)hid)
+                {
+                    if (++hiddenCount >= 3 && miHide != null) // 0.6秒以上隠れたままなら、表示し直す
+                    {
+                        miHide.Invoke(cc, new object[] { false });
+                        MyPlugin.Log.LogInfo("[ModSettings] Cursor was hidden: showed it again.");
+                        hiddenCount = 0;
+                    }
+                }
+                else hiddenCount = 0;
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] Cursor guard failed: " + ex.Message); }
+        }
+        cursorGuardRunning = false;
     }
 
     static void LockPrefix() { SyncLock(); }

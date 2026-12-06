@@ -2,6 +2,9 @@
 
 ## v1.2.3
 
+### 修正
+- **タイトル画面でカーソルが消える不具合**: Play → Hide-and-Seek → Custom → OPTIONSの左上Back → Hide-and-Seekの左上Back → Playの左上Back、と進むと、タイトル画面でカーソルが出なくなって操作できなくなることがあった。タイトル画面にいる間、カーソルが無い・使えない・隠れたままの状態が続いたら、作り直す・表示し直すようにした。
+
 ### 変更
 - **Biten Dates**: OPTIONSのゲージの順番を逆にした（1ゲージ目が「1 / floor」、2ゲージ目が「Unlimited」）。中身（Easy=1 / floor、Normal・Hard=Unlimited）は変わらない。この設定だけ、既定値に戻る。
 - **Biten Dodges Baldi/Anubis**: OPTIONSのゲージの順番を逆にした（1ゲージ目が「Off」、2ゲージ目が「On」）。中身（Easy・Normal=On、Hard=Off）は変わらない。この設定だけ、既定値に戻る。
