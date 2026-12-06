@@ -135,7 +135,8 @@ public class Anubis : NPC
         var anubisSprite = SpriteHelper.LoadSprite("anubis.png");
         npc.spriteRenderer[0].sprite = anubisSprite;
         EditorSprites.Register("Anubis", anubisSprite);
-        npc.spriteRenderer[0].transform.localScale = new Vector3(3.25f, 3.25f, 3.25f);
+        float s = 3.25f * 1.75f; // 画像スケール 1.75 倍
+        npc.spriteRenderer[0].transform.localScale = new Vector3(s, s, s);
 
         // PropagatedAudioManager で距離減衰あり (Playtimeと同じ)
         // NPCBuilder が既に追加している場合はGetComponentで取得

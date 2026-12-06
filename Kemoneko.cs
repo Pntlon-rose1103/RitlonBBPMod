@@ -161,8 +161,9 @@ public class Kemoneko : NPC
         Sprite sprite = SpriteHelper.LoadSprite("kemoneko.png");
         npc.spriteRenderer[0].sprite = sprite;
         EditorSprites.Register("Kemoneko", sprite);
-        // いじめっ子と同程度のサイズに拡大
-        npc.spriteRenderer[0].transform.localScale = new Vector3(3.25f, 3.25f, 3.25f);
+        // 画像スケール 1.5 倍（元は、いじめっ子と同程度の 3.25）
+        float s = 3.25f * 1.5f;
+        npc.spriteRenderer[0].transform.localScale = new Vector3(s, s, s);
         MyPlugin.Log.LogInfo("Kemoneko registered.");
     }
 }
