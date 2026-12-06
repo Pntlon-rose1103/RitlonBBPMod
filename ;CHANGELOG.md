@@ -3,6 +3,7 @@
 ## v1.2.3
 
 ### 変更
+- **Biten Dates**: OPTIONSのゲージの順番を逆にした（1ゲージ目が「1 / floor」、2ゲージ目が「Unlimited」）。中身（Easy=1 / floor、Normal・Hard=Unlimited）は変わらない。この設定だけ、既定値に戻る。
 - **Biten Dodges Baldi/Anubis**: OPTIONSのゲージの順番を逆にした（1ゲージ目が「Off」、2ゲージ目が「On」）。中身（Easy・Normal=On、Hard=Off）は変わらない。この設定だけ、既定値に戻る。
 - **Kagutsuchi Burns**: OPTIONSのゲージの順番を逆にした（1ゲージ目が「1 elevator」、2ゲージ目が「Unlimited」）。中身（Easy=1 elevator、Normal・Hard=Unlimited）は変わらない。この設定だけ、既定値に戻る。
 - **Kagutsuchi**: ロックダウン系のドア（Zone 1〜4 を含む）・ロトホール・Faculty Only Door も燃やせるようにした。さらに、スチームバルブとテレポーターも燃やすようになった（消火されるまで使えない。Waterbottle は、どちらも 0.3 で消火できる）。ロックダウン系のドアは、燃えると上がった状態（通れる状態）で消え、消火モードの復元でも上がった状態に戻る。ロトホールは、燃えると円柱が消えてどの方向にも通れるようになり、復元では元の向きの通路に戻る（燃えている間は回転ボタンが効かない）。
