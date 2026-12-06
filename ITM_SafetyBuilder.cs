@@ -74,6 +74,30 @@ public class ITM_SafetyBuilder : Item
             CallM(ec, "SwapCell", pos, room, 15);
             // 隣のマスの、こちら側の壁も閉じる
             CallM(ec, "CloseSurroundingCells", pos);
+
+            // 隣に廊下・部屋があるところには、ドアを付ける（中に閉じ込められないように）
+            Direction[] ds = { Direction.North, Direction.East, Direction.South, Direction.West };
+            int doors = 0;
+            foreach (Direction d in ds)
+            {
+                IntVector2 q = pos + d.ToIntVector2();
+                if (!ec.ContainsCoordinates(q)) continue;
+                Cell n = ec.CellFromPosition(q);
+                if (n == null || n.Null || n.room == null) continue;
+                if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
+                try
+                {
+                    CallM(ec, "ConnectCells", pos, d);
+                    BuildDoor(ec, pos, d);
+                    doors++;
+                }
+                catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Door {d}: {ex.GetType().Name}: {ex.Message}"); }
+            }
+            MyPlugin.Log.LogInfo($"[SafetyBuilder] Single cell SafeRoom at {pos.x},{pos.z}: {doors} door(s).");
+
+            // 壁・ドアが変わったので、描画の最適化（カリング）の区画を更新
+            Cell nc0 = ec.CellFromPosition(pos);
+            if (nc0 != null && nc0.HasChunk) UpdateCulling(ec, nc0.Chunk);
         }
         catch (Exception ex)
         {
@@ -221,6 +245,35 @@ public class ITM_SafetyBuilder : Item
             CallM(ec, "ConnectCells", bestDoorCell, bestDir);
             BuildDoor(ec, bestDoorCell, bestDir);
 
+            // 新しいマスは区画（チャンク）に属していない。属さないと、カリングが NullReference を起こすので、
+            // つないだ相手のマスの区画に入れる
+            try
+            {
+                Chunk refChunk = null;
+                Cell nb = ec.CellFromPosition(bestDoorCell + bestDir.ToIntVector2());
+                if (nb != null && nb.HasChunk) refChunk = nb.Chunk;
+                if (refChunk == null)
+                    foreach (Direction d in dirs)
+                    {
+                        IntVector2 q = bestDoorCell + d.ToIntVector2();
+                        if (!ec.ContainsCoordinates(q)) continue;
+                        Cell c2 = ec.CellFromPosition(q);
+                        if (c2 != null && !c2.Null && c2.HasChunk) { refChunk = c2.Chunk; break; }
+                    }
+                if (refChunk != null)
+                {
+                    for (int i = 0; i < N; i++)
+                        for (int j = 0; j < N; j++)
+                        {
+                            Cell nc = ec.CellFromPosition(new IntVector2(x0 + i, z0 + j));
+                            if (nc != null && !nc.Null && !nc.HasChunk) refChunk.AddCell(nc);
+                        }
+                    UpdateCulling(ec, refChunk);
+                }
+                else MyPlugin.Log.LogWarning("[SafetyBuilder] No chunk found to attach the new cells to.");
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Chunk attach: " + ex); }
+
             // 明かり（自分のいる廊下のマスと同じ色・強さ）を、3×3 の真ん中に付ける
             try
             {
@@ -245,6 +298,16 @@ public class ITM_SafetyBuilder : Item
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
         Destroy(gameObject);
         return true;
+    }
+
+    static void UpdateCulling(EnvironmentController ec, Chunk chunk)
+    {
+        try
+        {
+            object cm = DoorBurner.GetRaw(ec, "cullingManager");
+            if (cm != null && chunk != null) CallM(cm, "UpdateChunk", chunk.Id);
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] UpdateChunk: " + ex.Message); }
     }
 
     static Direction Opposite(Direction d)
