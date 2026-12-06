@@ -909,7 +909,10 @@ public static class DoorBurner
     {
         try
         {
-            System.Reflection.FieldInfo f = AccessTools.Field(o.GetType(), name);
+            // AccessTools.Field は、見つからないたびに警告をログに出す（ドアや窓は、持たない項目が多い）ので、直接探す
+            System.Reflection.FieldInfo f = null;
+            for (System.Type t = o.GetType(); t != null && f == null; t = t.BaseType)
+                f = t.GetField(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
             return f != null ? f.GetValue(o) as T : null;
         }
         catch { return null; }
