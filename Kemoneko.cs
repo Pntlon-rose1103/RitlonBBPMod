@@ -164,6 +164,11 @@ public class Kemoneko : NPC
         // 画像スケール 1.5 倍（元は、いじめっ子と同程度の 3.25）
         float s = 3.25f * 1.5f;
         npc.spriteRenderer[0].transform.localScale = new Vector3(s, s, s);
+        // 画像は中心を基準に大きくなるので、足が床にめり込む。3.25 の時の足の高さを保つように、増えた分の半分だけ上げる
+        Transform spriteTf = npc.spriteRenderer[0].transform;
+        Vector3 lp = spriteTf.localPosition;
+        lp.y += (s - 3.25f) * sprite.bounds.size.y * 0.5f;
+        spriteTf.localPosition = lp;
         MyPlugin.Log.LogInfo("Kemoneko registered.");
     }
 }
