@@ -275,6 +275,28 @@ public class ITM_SafetyBuilder : Item
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Chunk attach: " + ex); }
 
+            // 診断：各マスの状態（壁が見えない原因調べ）
+            try
+            {
+                for (int i = 0; i < N; i++)
+                    for (int j = 0; j < N; j++)
+                    {
+                        Cell dc = ec.CellFromPosition(new IntVector2(x0 + i, z0 + j));
+                        if (dc == null) continue;
+                        object rend = DoorBurner.GetRaw(dc, "renderers");
+                        int rc = (rend is System.Collections.ICollection) ? ((System.Collections.ICollection)rend).Count : -1;
+                        object tile = DoorBurner.GetRaw(dc, "tile");
+                        string ts = "null";
+                        if (tile is Component)
+                        {
+                            Renderer r0 = ((Component)tile).GetComponentInChildren<Renderer>(true);
+                            ts = r0 == null ? "noRenderer" : $"enabled={r0.enabled},active={r0.gameObject.activeInHierarchy},mat={(r0.sharedMaterial != null ? r0.sharedMaterial.name : "null")}";
+                        }
+                        MyPlugin.Log.LogInfo($"[SafetyBuilder] diag cell {x0 + i},{z0 + j}: null={dc.Null}, constBin={dc.ConstBin}, hasChunk={dc.HasChunk}, tileLoaded={DoorBurner.GetRaw(dc, "tileLoaded")}, renderers={rc}, tile[{ts}]");
+                    }
+            }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] diag: " + ex.Message); }
+
             // 明かり（自分のいる廊下のマスと同じ色・強さ）を、3×3 の真ん中に付ける
             try
             {
