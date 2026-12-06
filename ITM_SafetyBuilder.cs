@@ -670,7 +670,7 @@ public class ITM_SafetyBuilder : Item
                 if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y < -2f || p.y > 12f) continue;
                 if (!IsFurniture(t)) continue;
                 if (room != null && t.IsChildOf(room.transform)) continue; // 作った SafeRoom 自身は消さない
-                if (t.GetComponentInParent<Canvas>() != null) continue;     // UI
+                if (t.GetComponentInParent<RectTransform>() != null) continue; // UI（Canvas 型は UIModule 参照が要るので RectTransform で判定）
                 if (t.GetComponentInParent<NPC>() != null || t.GetComponentInParent<PlayerManager>() != null) continue;
                 targets.Add(t);
             }
