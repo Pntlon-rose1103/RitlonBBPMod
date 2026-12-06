@@ -344,8 +344,8 @@ public class Kagutsuchi : NPC
         foreach (Door d in FindObjectsOfType<Door>())
         {
             if (d == null || burnt.Contains(d)) continue;
-            // 普通のドア・スイングドア・窓・エレベーターのドア・ロックダウン系のドア（Zone 1〜4 など含む）
-            if (!(d is StandardDoor) && !(d is SwingDoor) && !(d is Window) && !(d is ElevatorDoor) && !DoorBurner.IsLockdown(d)) continue;
+            // 普通のドア・スイングドア・窓・エレベーターのドア・ロックダウン系のドア（Zone 1〜4 など含む）・Faculty Only Door
+            if (!(d is StandardDoor) && !(d is SwingDoor) && !(d is Window) && !(d is ElevatorDoor) && !DoorBurner.IsLockdown(d) && !(d is FacultyOnlyDoor)) continue;
             Vector3 center;
             if (!DoorBurner.TryGetCenter(d, out center)) continue;
             doorCache.Add(new DoorEntry { door = d, center = center });
@@ -794,6 +794,11 @@ public static class DoorBurner
             {
                 d.Open(true, false); // ロックダウンのドアは「上がった状態」＝開いた状態にする
             }
+            else if (d is FacultyOnlyDoor)
+            {
+                d.Open(true, false);
+                d.enabled = false; // プレイヤーを見つけて勝手に閉まる処理（Update）を止める
+            }
             else
             {
                 d.OpenTimed(1000000f, false); // 実質ずっと開けっぱなし
@@ -850,9 +855,9 @@ public static class DoorBurner
             for (int i = 0; i < rec.colliders.Length; i++)
                 rec.colliderEnabled[i] = rec.colliders[i] != null && rec.colliders[i].enabled;
         }
-        if (IsLockdown(d))
+        if (IsLockdown(d) || d is FacultyOnlyDoor)
         {
-            Component body = GetField<Component>(d, "door");
+            Component body = d is FacultyOnlyDoor ? d : GetField<Component>(d, "door");
             if (body != null)
             {
                 rec.liftRenderers = body.GetComponentsInChildren<Renderer>(true);
@@ -908,6 +913,7 @@ public static class DoorBurner
             }
             else
             {
+                if (d is FacultyOnlyDoor) d.enabled = true; // 見張り（Update）を再開
                 d.Shut(); // 閉じて、絵（閉じた状態）も張り直す
             }
 
@@ -958,7 +964,16 @@ public static class DoorBurner
             foreach (Collider c in cols)
                 if (c != null) c.enabled = false;
 
-        // 4) ロックダウンのドア: 上げて、ドア本体の絵を消す
+        // 4a) Faculty Only Door: 当たり判定と、ドア本体の絵を消す
+        if (d is FacultyOnlyDoor)
+        {
+            Collider fc = GetField<Collider>(d, "collider");
+            if (fc != null) fc.enabled = false;
+            foreach (Renderer r in d.GetComponentsInChildren<Renderer>(true))
+                if (r != null) r.enabled = false;
+        }
+
+        // 4b) ロックダウンのドア: 上げて、ドア本体の絵を消す
         if (IsLockdown(d))
         {
             ForceLifted(d);
