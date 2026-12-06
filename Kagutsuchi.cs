@@ -1460,6 +1460,11 @@ public static class ElevatorBurner
         else if (st == (int)ElevatorState.OutOfOrder || st == (int)ElevatorState.NoPower) return;
         if (target.ColliderGroup != null && target.ColliderGroup.HasPlayer) return; // 中にプレイヤーがいる間は燃やさない
 
+        // 上限を超える2個目以降は、最初から燃やさない（燃やして即消火を 0.3 秒ごとに繰り返すと、
+        // ゲートの開閉アニメーションが毎回やり直され、見た目が閉じたまま、当たり判定だけ無い状態になる）
+        int limit0 = ModSettings.KagutsuchiElevatorLimit;
+        if (limit0 > 0 && !ignitedElevators.Contains(target) && ignitedElevators.Count >= limit0) return;
+
         // 消えるまで残る炎を 2 つ（寿命なし・弾き飛ばしなし）: シャッターの位置 と エレベーター内部
         Vector3 gatePos = center;
         Vector3 inPos = center;
@@ -1530,6 +1535,7 @@ public class ElevatorFireGuard : MonoBehaviour
         {
             RingoDirector.AdoptElevator(elevator, pending); // 停電中なら、停電の保留に先に加える（解除の一瞬に開かないように）
             ElevatorHold.Release(elevator, pending); // バニラの管理に戻し、本来の状態へ
+            ElevatorGateSync.Schedule(elevator); // 見た目（ゲートのアニメーション）と当たり判定のずれを直す
             MyPlugin.Log.LogInfo("[Kagutsuchi] Elevator fire out. Restored state " + pending + ".");
             Destroy(this);
             return;
@@ -1543,5 +1549,45 @@ public class ElevatorFireGuard : MonoBehaviour
             RingoDirector.AdoptElevator(elevator, pending);
             ElevatorBurner.SetState(elevator, (int)ElevatorState.OutOfOrder);
         }
+    }
+}
+
+
+// 炎の消火後、しばらくしてから、ゲートの見た目を実際の開閉状態に合わせる。
+// 開閉アニメーションが途中で何度もやり直されると、見た目が閉じたまま、当たり判定だけ開いた状態になることがある。
+public class ElevatorGateSync : MonoBehaviour
+{
+    static readonly System.Reflection.FieldInfo fiAnim = AccessTools.Field(typeof(Elevator), "animator");
+    float t = 2.5f;
+    Elevator el;
+
+    public static void Schedule(Elevator e)
+    {
+        if (e == null) return;
+        ElevatorGateSync g = e.GetComponent<ElevatorGateSync>();
+        if (g == null) { g = e.gameObject.AddComponent<ElevatorGateSync>(); g.el = e; }
+        g.t = 2.5f; // 連続で燃えたときは、最後の消火から数える
+    }
+
+    void Update()
+    {
+        if (el == null) { Destroy(this); return; }
+        t -= Time.deltaTime;
+        if (t > 0f) return;
+        try
+        {
+            if (el.GetComponent<ElevatorFireGuard>() == null) // 燃えている間は触らない
+            {
+                Animator an = fiAnim != null ? fiAnim.GetValue(el) as Animator : null;
+                if (an != null)
+                {
+                    bool open = el.GateIsOpen;
+                    // アニメーションが再生し終わった後の見た目へ（開いているなら Open の最後、閉じているなら Close の最後）
+                    an.Play(open ? "Open" : "Close", 0, 1f);
+                }
+            }
+        }
+        catch (System.Exception e) { MyPlugin.Log.LogWarning("[ElevatorGateSync] " + e.Message); }
+        Destroy(this);
     }
 }
