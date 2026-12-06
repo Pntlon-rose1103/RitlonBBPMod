@@ -41,7 +41,11 @@ public static class DelayedSpawns
             {
                 if (npc.Character != EnumExtensions.GetFromExtendedName<Character>(name)) continue;
                 int extra = ModSettings.ExtraCopies(name);
-                if (extra <= 0) return;
+                if (extra <= 0)
+                {
+                    MyPlugin.Log.LogInfo("[DelayedSpawns] " + name + " spawned. No extra copies (extra=" + extra + ", studioLevel=" + ModSettings.StudioLevel + ", preset=" + ModSettings.CurrentPresetName() + ").");
+                    return;
+                }
                 MyPlugin.Instance.StartCoroutine(SpawnExtras(__instance, npc, name, extra));
                 MyPlugin.Log.LogInfo("[DelayedSpawns] " + name + " spawned. " + extra + " more in " + DELAY + "s each.");
                 return;
