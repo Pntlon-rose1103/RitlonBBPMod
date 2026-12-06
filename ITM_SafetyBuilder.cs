@@ -77,6 +77,7 @@ public class ITM_SafetyBuilder : Item
 
         bool ok = false;
         int doors = 0;
+        IntVector2 exitPos = pos;
         try
         {
             // 4方向すべて壁（bin 15）にして、SafetyRoom に所属させる
@@ -98,7 +99,7 @@ public class ITM_SafetyBuilder : Item
                 try
                 {
                     CallM(ec, "ConnectCells", pos, d);
-                    if (BuildDoor(ec, pos, d)) doors++;
+                    if (BuildDoor(ec, pos, d)) { if (doors == 0) exitPos = q; doors++; }
                 }
                 catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Door {d}: {ex.GetType().Name}: {ex.Message}"); }
             }
@@ -133,6 +134,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
+        AttachGuard(ec, room, exitPos);
 
         // 1マスのときも、ポータルポスターは出さない（ドアで出入りできる）
 
@@ -143,6 +145,7 @@ public class ITM_SafetyBuilder : Item
     // ------------------------------------------------------------------ //
     //  廊下で使った場合: 最も近い「何もない場所」に 3×3 の SafeRoom を作り、面している廊下・部屋とドアでつなぐ
     // ------------------------------------------------------------------ //
+    const float MID_PENALTY = 600f; // 辺の真ん中以外にドアを付ける候補に足す距離（二乗）のペナルティ
     const int HALL_SIZE = 3; // 廊下で使った場合の SafeRoom の大きさ（3×3）
 
     bool UseInHall(PlayerManager pm, EnvironmentController ec, Cell playerCell)
@@ -201,6 +204,9 @@ public class ITM_SafetyBuilder : Item
 
                             Vector3 nc = n.CenterWorldPosition;
                             float dist = (new Vector3(nc.x, here.y, nc.z) - here).sqrMagnitude;
+                            // ドアはなるべく、辺の真ん中のマスに付ける（真ん中の軸）。無理なら端でもよい
+                            bool mid = (d == Direction.North || d == Direction.South) ? (i == N / 2) : (j == N / 2);
+                            if (!mid) dist += MID_PENALTY;
                             if (dist < bestDist)
                             {
                                 bestDist = dist; bestMin = new IntVector2(x0, z0);
@@ -371,6 +377,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
         RefreshMap(ec, room, snaps);
+        AttachGuard(ec, room, bestDoorCell + bestDir.ToIntVector2());
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
         Destroy(gameObject);
@@ -456,6 +463,17 @@ public class ITM_SafetyBuilder : Item
             }
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] RefreshMap: " + ex.GetType().Name + ": " + ex.Message); }
+    }
+
+    /// <summary>NPC が SafeRoom の中に入ったら、ドアの外へ戻す見張り（部屋の機能だけでは防ぎきれない場合の保険）。</summary>
+    static void AttachGuard(EnvironmentController ec, RoomController room, IntVector2 exitPos)
+    {
+        try
+        {
+            SafeRoomGuard g = room.gameObject.AddComponent<SafeRoomGuard>();
+            g.ec = ec; g.room = room; g.exitPos = exitPos;
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] AttachGuard: " + ex.Message); }
     }
 
     struct CellSnap { public IntVector2 pos; public int bin; public RoomController room; }
@@ -835,5 +853,39 @@ public class ITM_SafetyBuilder : Item
         ItemMetaStorage.Instance.Add(meta);
 
         MyPlugin.Log.LogInfo("SafetyBuilder registered.");
+    }
+}
+
+/// <summary>Safety Builder の SafeRoom の見張り。NPC が部屋のマスに入ったら、ドアの外のマスへ移す。</summary>
+public class SafeRoomGuard : MonoBehaviour
+{
+    public EnvironmentController ec;
+    public RoomController room;
+    public IntVector2 exitPos;
+    float timer;
+
+    void Update()
+    {
+        timer -= Time.deltaTime;
+        if (timer > 0f) return;
+        timer = 0.1f;
+        if (ec == null || room == null) { Destroy(this); return; }
+        try
+        {
+            Cell dest = null;
+            foreach (NPC n in ec.Npcs.ToArray())
+            {
+                if (n == null) continue;
+                Entity e = n.Navigator != null ? n.Navigator.Entity : n.GetComponent<Entity>();
+                if (e == null) continue;
+                Cell c = ec.CellFromPosition(e.transform.position);
+                if (c == null || c.Null || c.room != room) continue;
+                if (dest == null) dest = ec.CellFromPosition(exitPos);
+                if (dest == null || dest.Null) return;
+                e.Teleport(dest.CenterWorldPosition);
+                MyPlugin.Log.LogInfo("[SafetyBuilder] NPC " + n.name + " was inside the Safe Room — moved out.");
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Guard: " + ex.Message); timer = 2f; }
     }
 }
