@@ -75,6 +75,7 @@ public class MyPlugin : BaseUnityPlugin
         TryInstall("ExtremeMode", () => ExtremeMode.Install(harmony));
         TryInstall("LoungeGirl", () => LoungeGirl.Install(harmony));
         TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
+        TryInstall("FireTargets", () => FireTargets.Install(harmony)); // Kagutsuchi: 燃えたスチームバルブ・テレポーターを使用不可にする
         TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
         TryInstall("ModSettings", () => ModSettings.Install()); // OPTIONS の Ritlon ページ（難易度・出現設定）
         TryInstall("ExternalItemSave", () => ExternalItemSave.Install(harmony));

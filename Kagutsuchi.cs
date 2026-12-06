@@ -69,6 +69,7 @@ public class Kagutsuchi : NPC
         ElevatorBurner.Reset();
         DoorBurner.ResetRecords();
         RotoBurner.ResetRecords();
+        FireTargets.Reset();
         SetMoveSpeed(WANDER_SPEED);
         behaviorStateMachine.ChangeState(new KagutsuchiState_Wander(this));
         TryAddMapIcon();
@@ -271,6 +272,11 @@ public class Kagutsuchi : NPC
         }
 
         Vector3 me = transform.position;
+
+        // スチームバルブ・テレポーターを燃やす（消火されるまで使用不可）
+        SpriteRenderer fireTpl = (spriteRenderer != null && spriteRenderer.Length > 0) ? spriteRenderer[0] : null;
+        FireTargets.Tick(ec, me, transform.position.y, fireTpl, BURN_RANGE);
+
         for (int i = doorCache.Count - 1; i >= 0; i--)
         {
             DoorEntry e = doorCache[i];
@@ -1160,6 +1166,129 @@ public static class RotoBurner
         {
             MyPlugin.Log.LogError("[Kagutsuchi] RotoHall restore failed: " + ex);
         }
+    }
+}
+
+// =====================================================================
+// スチームバルブ・テレポーターを燃やす
+//   ・燃やす: 消えるまで残る炎（FireWall）を1つ出す。炎が消えるまで使えない。
+//   ・消火  : BSODA・洪水・Waterbottle など、炎（FireWall）の消火と同じ。
+//             Waterbottle は、エレベーター以外の炎と同じ 0.3 消費で消せる。
+//   ・使用不可: SteamValveController.Set(true) と TeleporterController.ButtonPressed を止める
+//             （テレポーターは、行き先が燃えている場合も止める）。
+// =====================================================================
+public static class FireTargets
+{
+    static readonly Dictionary<Component, FireWall> burning = new Dictionary<Component, FireWall>();
+    static float nextScan = 0f;
+    static System.Reflection.MethodInfo miSteamSet;
+    static readonly List<Component> targets = new List<Component>();
+
+    public static void Reset() { burning.Clear(); targets.Clear(); nextScan = 0f; }
+
+    public static void Install(Harmony harmony)
+    {
+        System.Reflection.MethodInfo set = AccessTools.Method(typeof(SteamValveController), "Set", new System.Type[] { typeof(bool) });
+        miSteamSet = set;
+        if (set != null) harmony.Patch(set, prefix: new HarmonyMethod(typeof(FireTargets), nameof(SteamSetPrefix)));
+        else MyPlugin.Log.LogWarning("[FireTargets] SteamValveController.Set not found.");
+
+        System.Reflection.MethodInfo press = AccessTools.Method(typeof(TeleporterController), "ButtonPressed", new System.Type[] { typeof(int) });
+        if (press != null) harmony.Patch(press, prefix: new HarmonyMethod(typeof(FireTargets), nameof(TeleporterPressPrefix)));
+        else MyPlugin.Log.LogWarning("[FireTargets] TeleporterController.ButtonPressed not found.");
+    }
+
+    public static bool IsBurning(Component c)
+    {
+        FireWall f;
+        return c != null && burning.TryGetValue(c, out f) && f != null && !f.Extinguished;
+    }
+
+    // 燃えているスチームバルブは、噴き出させない（止める方の Set(false) は通す）
+    static bool SteamSetPrefix(SteamValveController __instance, bool on)
+    {
+        return !(on && IsBurning(__instance));
+    }
+
+    // 燃えているテレポーターから／へは、テレポートできない
+    static bool TeleporterPressPrefix(TeleporterController __instance, int value)
+    {
+        try
+        {
+            bool blocked = IsBurning(__instance);
+            if (!blocked)
+            {
+                object idObj = DoorBurner.GetRaw(__instance, "id");
+                List<TeleporterController> list = DoorBurner.GetRaw(__instance, "teleporters") as List<TeleporterController>;
+                if (idObj is int && list != null)
+                {
+                    int idx = value >= (int)idObj ? value + 1 : value;
+                    if (idx >= 0 && idx < list.Count && IsBurning(list[idx])) blocked = true;
+                }
+            }
+            if (!blocked) return true;
+
+            AudioManager am = DoorBurner.GetRaw(__instance, "audioManager") as AudioManager;
+            SoundObject err = DoorBurner.GetRaw(__instance, "audError") as SoundObject;
+            if (am != null && err != null) am.PlaySingle(err);
+            return false;
+        }
+        catch { return true; }
+    }
+
+    public static void Tick(EnvironmentController ec, Vector3 me, float y, SpriteRenderer template, float range)
+    {
+        if (ec == null) return;
+        try
+        {
+            // 消火されたものを「燃えていない」に戻す（また燃やせる）
+            List<Component> done = null;
+            foreach (KeyValuePair<Component, FireWall> kv in burning)
+                if (kv.Key == null || kv.Value == null || kv.Value.Extinguished)
+                {
+                    if (done == null) done = new List<Component>();
+                    done.Add(kv.Key);
+                }
+            if (done != null) foreach (Component c in done) burning.Remove(c);
+
+            if (Time.time >= nextScan)
+            {
+                nextScan = Time.time + 2f;
+                targets.Clear();
+                foreach (SteamValveController v in Object.FindObjectsOfType<SteamValveController>()) if (v != null) targets.Add(v);
+                foreach (TeleporterController t in Object.FindObjectsOfType<TeleporterController>()) if (t != null) targets.Add(t);
+            }
+
+            if (ec.GetEvent(RandomEventType.Flood) != null) return;
+
+            for (int i = targets.Count - 1; i >= 0; i--)
+            {
+                Component c = targets[i];
+                if (c == null) { targets.RemoveAt(i); continue; }
+                if (burning.ContainsKey(c)) continue;
+
+                Vector3 p = c.transform.position;
+                Vector3 d = p - me; d.y = 0f;
+                if (d.magnitude > range) continue;
+
+                TeleporterController tp = c as TeleporterController;
+                if (tp != null)
+                {
+                    object tele = DoorBurner.GetRaw(tp, "teleporting");
+                    if (tele is bool && (bool)tele) continue; // テレポート中は燃やさない
+                }
+
+                FireWall f = FireWall.Spawn(ec, new Vector3(p.x, y, p.z), template, float.MaxValue, false);
+                if (f == null) continue;
+                burning[c] = f;
+
+                SteamValveController sv = c as SteamValveController;
+                if (sv != null && miSteamSet != null) { try { miSteamSet.Invoke(sv, new object[] { false }); } catch { } } // 噴き出していたら止める
+
+                MyPlugin.Log.LogInfo("[Kagutsuchi] Set " + c.GetType().Name + " on fire at " + p);
+            }
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Kagutsuchi] FireTargets tick failed: " + ex.Message); }
     }
 }
 
