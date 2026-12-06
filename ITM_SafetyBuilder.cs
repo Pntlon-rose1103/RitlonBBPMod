@@ -58,6 +58,16 @@ public class ITM_SafetyBuilder : Item
             return false;
         }
 
+        List<IntVector2> foot1 = new List<IntVector2>();
+        foot1.Add(cell.position);
+        bool elev1;
+        List<Door> overlap1 = DoorsTouching(foot1, out elev1);
+        if (elev1)
+        {
+            MyPlugin.Log.LogInfo("[SafetyBuilder] Elevator door next to this cell — cannot build here.");
+            return false;
+        }
+
         RoomController room;
         try { room = CreateRoom(ec, cell.position); }
         catch (Exception ex)
@@ -80,6 +90,7 @@ public class ITM_SafetyBuilder : Item
         IntVector2 exitPos = pos;
         try
         {
+            RemoveDoors(overlap1); // 重なる窓・ドアは先に取り除く
             // 4方向すべて壁（bin 15）にして、SafetyRoom に所属させる
             CallM(ec, "SwapCell", pos, room, 15);
             // 元の部屋が「開けた部屋」だと、マスが元の開放グループ（open / openTileGroup）に残り、
@@ -89,6 +100,16 @@ public class ITM_SafetyBuilder : Item
             CallM(ec, "CloseSurroundingCells", pos);
 
             // 隣に廊下・部屋があるところには、ドアを付ける（中に閉じ込められないように）
+            // ロッカー・ノートマシーンなどでふさがれていない側を優先する（全部ふさがれていれば仕方なく使う）
+            bool anyFree = false;
+            foreach (Direction d in ds)
+            {
+                IntVector2 q = pos + d.ToIntVector2();
+                if (!ec.ContainsCoordinates(q)) continue;
+                Cell n = ec.CellFromPosition(q);
+                if (n == null || n.Null || n.room == null || n.room.category == RoomCategory.Buffer) continue;
+                if (!Crowded(n)) anyFree = true;
+            }
             foreach (Direction d in ds)
             {
                 IntVector2 q = pos + d.ToIntVector2();
@@ -96,6 +117,7 @@ public class ITM_SafetyBuilder : Item
                 Cell n = ec.CellFromPosition(q);
                 if (n == null || n.Null || n.room == null) continue;
                 if (n.room.category == RoomCategory.Buffer) continue; // エレベーター前など
+                if (anyFree && Crowded(n)) continue;
                 try
                 {
                     CallM(ec, "ConnectCells", pos, d);
@@ -189,6 +211,13 @@ public class ITM_SafetyBuilder : Item
                         if (!empty[x0 + i, z0 + j]) { allEmpty = false; break; }
                 if (!allEmpty) continue;
 
+                // エレベーターのドアに触れる場所は避ける
+                List<IntVector2> fc = new List<IntVector2>();
+                for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) fc.Add(new IntVector2(x0 + i, z0 + j));
+                bool elevC;
+                DoorsTouching(fc, out elevC);
+                if (elevC) continue;
+
                 for (int i = 0; i < N; i++)
                 {
                     for (int j = 0; j < N; j++)
@@ -208,6 +237,7 @@ public class ITM_SafetyBuilder : Item
                             // ドアはなるべく、辺の真ん中のマスに付ける（真ん中の軸）。無理なら端でもよい
                             bool mid = (d == Direction.North || d == Direction.South) ? (i == N / 2) : (j == N / 2);
                             if (!mid) dist += MID_PENALTY;
+                            if (Crowded(n)) dist += MID_PENALTY * 2; // ロッカー・マシーンでふさがれた側は避ける
                             if (dist < bestDist)
                             {
                                 bestDist = dist; bestMin = new IntVector2(x0, z0);
@@ -253,6 +283,10 @@ public class ITM_SafetyBuilder : Item
         bool built = false;
         try
         {
+            List<IntVector2> footH = new List<IntVector2>();
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) footH.Add(new IntVector2(rx0 + i, rz0 + j));
+            bool elevH;
+            RemoveDoors(DoorsTouching(footH, out elevH)); // 重なる窓・ドアは先に取り除く
             // 3×3 のマスを作る。外周の側だけ壁（内側の境目は壁なし）
             for (int i = 0; i < N; i++)
             {
@@ -549,6 +583,51 @@ public class ITM_SafetyBuilder : Item
         try { ec.rooms.Remove(room); if (room != null) UnityEngine.Object.Destroy(room.gameObject); }
         catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] Rollback room: " + ex.Message); }
         try { CallM(ec, "RecalculateNavigation"); } catch { }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  既存のドア・窓・エレベーターとの重なり対策
+    // ------------------------------------------------------------------ //
+    static bool InFoot(List<IntVector2> foot, IntVector2 p)
+    {
+        foreach (IntVector2 f in foot) if (f.x == p.x && f.z == p.z) return true;
+        return false;
+    }
+
+    /// <summary>範囲の辺にかかるドア類を集める。エレベーターのドアがあれば blocked = true。</summary>
+    static List<Door> DoorsTouching(List<IntVector2> foot, out bool blocked)
+    {
+        blocked = false;
+        List<Door> hit = new List<Door>();
+        foreach (Door dr in UnityEngine.Object.FindObjectsOfType<Door>())
+        {
+            if (dr == null || !dr.gameObject.scene.IsValid()) continue;
+            IntVector2 a = dr.position;
+            IntVector2 b = a + dr.direction.ToIntVector2();
+            if (!InFoot(foot, a) && !InFoot(foot, b)) continue;
+            if (dr is ElevatorDoor) { blocked = true; continue; }
+            hit.Add(dr);
+        }
+        return hit;
+    }
+
+    static void RemoveDoors(List<Door> doors)
+    {
+        foreach (Door dr in doors)
+        {
+            if (dr == null) continue;
+            MyPlugin.Log.LogInfo($"[SafetyBuilder] Removed {dr.GetType().Name} at {dr.position.x},{dr.position.z} {dr.direction} (overlap).");
+            UnityEngine.Object.Destroy(dr.gameObject);
+        }
+    }
+
+    /// <summary>ロッカー・ノートマシーンなど、物でふさがっているマスか。</summary>
+    static bool Crowded(Cell n)
+    {
+        if (n == null) return false;
+        try { if (n.HasAnyAllCoverage) return true; } catch { }
+        try { object f = DoorBurner.GetRaw(n, "fullCoverage"); if (f is bool && (bool)f) return true; } catch { }
+        return false;
     }
 
     static Direction Opposite(Direction d)
