@@ -21,7 +21,9 @@ public static class DelayedSpawns
 
     static readonly string[] Names = { "MrWhistle", "MrKtPlayer", "Anubis", "Mogigi" };
     static bool spawningExtra; // 自分で出した NPC に反応して、さらに予約しないための印
-    static readonly FieldInfo fiTiles = AccessTools.Field(typeof(EnvironmentController), "npcSpawnTiles");
+    // npcSpawnTiles は、NPC が出るたびに使った分が減って、出現が終わると空になる。元のリスト npcSpawnTile を使う。
+    static readonly FieldInfo fiTiles = AccessTools.Field(typeof(EnvironmentController), "npcSpawnTile");
+    static readonly FieldInfo fiTilesLeft = AccessTools.Field(typeof(EnvironmentController), "npcSpawnTiles");
     static readonly FieldInfo fiBuffer = AccessTools.Field(typeof(EnvironmentController), "npcSpawnBufferRadius");
 
     public static void Install(Harmony harmony)
@@ -79,7 +81,20 @@ public static class DelayedSpawns
     {
         pos = default(IntVector2);
         IList tiles = fiTiles != null ? fiTiles.GetValue(ec) as IList : null;
-        if (tiles == null || tiles.Count == 0) return false;
+        if (tiles == null || tiles.Count == 0) tiles = fiTilesLeft != null ? fiTilesLeft.GetValue(ec) as IList : null;
+        if (tiles == null || tiles.Count == 0)
+        {
+            // 出現タイルが取れなければ、廊下のマスから選ぶ
+            System.Collections.Generic.List<Cell> halls = new System.Collections.Generic.List<Cell>();
+            for (int x = 0; x < ec.levelSize.x; x++)
+                for (int z = 0; z < ec.levelSize.z; z++)
+                {
+                    Cell c0 = ec.cells[x, z];
+                    if (c0 != null && !c0.Null && c0.room != null && c0.room.type == RoomType.Hall) halls.Add(c0);
+                }
+            tiles = halls;
+            if (tiles.Count == 0) return false;
+        }
         float buffer = fiBuffer != null ? (float)fiBuffer.GetValue(ec) : 0f;
         Vector3 player = Vector3.zero; bool hasPlayer = false;
         PlayerManager pm = Singleton<CoreGameManager>.Instance.GetPlayer(0);
