@@ -343,6 +343,10 @@ public class ITM_SafetyBuilder : Item
             }
         }
 
+        // 床テクスチャ焼きが使う Material（defaultAlphaMat / defaultAlphaPosterMap など）が空だと NullReference になる。
+        // 他の部屋から、空の Material 項目を埋める
+        FillMaterialFields(room, ec);
+
         // ドア素材（SafeRoomDoorSet）
         StandardDoorMats mats = FindDoorMats();
         if (mats != null) DoorBurner.SetRaw(room, "doorMats", mats);
@@ -490,6 +494,28 @@ public class ITM_SafetyBuilder : Item
             if (fallback == null) fallback = t;
         }
         return fallback;
+    }
+
+    static void FillMaterialFields(RoomController room, EnvironmentController ec)
+    {
+        try
+        {
+            foreach (FieldInfo f in typeof(RoomController).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                if (f.FieldType != typeof(Material)) continue;
+                if ((Material)f.GetValue(room) != null) continue;
+                foreach (RoomController r in ec.rooms)
+                {
+                    if (r == null || r == room) continue;
+                    Material m = (Material)f.GetValue(r);
+                    if (m == null) continue;
+                    f.SetValue(room, m);
+                    MyPlugin.Log.LogInfo("[SafetyBuilder] Filled empty Material field: " + f.Name);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] FillMaterialFields: " + ex.Message); }
     }
 
     static StandardDoorMats FindDoorMats()
