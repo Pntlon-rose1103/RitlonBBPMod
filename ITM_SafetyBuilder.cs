@@ -62,7 +62,7 @@ public class ITM_SafetyBuilder : Item
         try { room = CreateRoom(ec, cell.position); }
         catch (Exception ex)
         {
-            MyPlugin.Log.LogError($"[SafetyBuilder] CreateRoom failed: {ex.GetType().Name}: {ex.Message}");
+            MyPlugin.Log.LogError("[SafetyBuilder] CreateRoom failed: " + ex);
             return false;
         }
         if (room == null) return false;
@@ -170,7 +170,7 @@ public class ITM_SafetyBuilder : Item
         try { room = CreateRoom(ec, bestMin); }
         catch (Exception ex)
         {
-            MyPlugin.Log.LogError($"[SafetyBuilder] CreateRoom failed: {ex.GetType().Name}: {ex.Message}");
+            MyPlugin.Log.LogError("[SafetyBuilder] CreateRoom failed: " + ex);
             return false;
         }
         if (room == null) return false;
@@ -338,12 +338,16 @@ public class ITM_SafetyBuilder : Item
         if (mats != null) DoorBurner.SetRaw(room, "doorMats", mats);
 
         // 床・壁・天井のテクスチャを焼く。ドア素材があれば、ドア用テクスチャも作る
+        bool atlasOk = false;
         if (mats != null)
-            CallM(room, "GenerateTextureAtlas");
-        else
+        {
+            try { CallM(room, "GenerateTextureAtlas"); atlasOk = true; }
+            catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] GenerateTextureAtlas(+door) failed, falling back: " + ex); }
+        }
+        if (!atlasOk)
         {
             CallM(room, "GenerateTextureAtlas", 256);
-            // ドア素材が見つからないときは、他の部屋の生成済みドア素材を借りる
+            // ドア素材が作れなかったときは、他の部屋の生成済みドア素材を借りる
             foreach (RoomController r in ec.rooms)
             {
                 if (r == null || r == room) continue;
@@ -356,7 +360,8 @@ public class ITM_SafetyBuilder : Item
             }
         }
 
-        AttachFunctionContainer(room);
+        try { AttachFunctionContainer(room); }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] AttachFunctionContainer failed: " + ex); }
 
         MyPlugin.Log.LogInfo($"[SafetyBuilder] SafetyRoom created at {at.x},{at.z} (prefab={fromPrefab}, doorMats={(mats != null)}).");
         return room;
