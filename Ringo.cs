@@ -1112,6 +1112,14 @@ public class RingoDirector : MonoBehaviour
             if (el == null) continue;
             int cur = ElevatorBurner.GetState(el);
             if (cur == (int)ElevatorState.FinishingLevel) continue;
+            // Kagutsuchi に燃やされている最中のエレベーターも、停電の保留に加える（プレイヤーが中の判定に触れていても）。
+            // 加えないと、炎が消えた一瞬だけ元の状態に戻り、体をこすりつけていると、停電中なのに通れてしまう。
+            // 停電の復旧（Restore）で保留がなくなった時に、本来の状態に戻る。
+            if (el.GetComponent<ElevatorFireGuard>() != null)
+            {
+                if (!locked.ContainsKey(el)) { locked[el] = (int)ElevatorState.OutOfOrder; ElevatorHold.Acquire(el); }
+                continue;
+            }
             if (el.ColliderGroup != null && el.ColliderGroup.HasPlayer) continue;
             if (cur == (int)ElevatorState.OutOfOrder)
             {
