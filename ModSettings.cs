@@ -161,6 +161,33 @@ public static class ModSettings
     // ---- 周回中は設定を固定する（ゲームオーバー / クリア / 最初からやり直し＝メニューに戻るまで反映しない）----
     static bool locked;
     static CoreGameManager lockedCgm;
+
+    // ---- 周回の開始方法（ゲームのセーブデータと連携。RunSettingsSave.cs）----
+    enum RunStart { Unknown, New, Resume }
+    static RunStart pendingStart = RunStart.Unknown;
+    static int loadedNonce;
+    static Dictionary<string, int> loadedRun;
+    public static int RunNonce { get; private set; }    // この周回の ID（周回を始めるたびに乱数で作り、セーブに書く）
+
+    internal static void SetLoadedRun(int nonce, Dictionary<string, int> d) { loadedNonce = nonce; loadedRun = d; }
+
+    // CoreGameManager ができた：新しい周回か、セーブからの再開かを覚えて、固定を作り直す
+    internal static void OnRunCreated(bool fromSaved)
+    {
+        pendingStart = fromSaved ? RunStart.Resume : RunStart.New;
+        if (!fromSaved) { loadedRun = null; loadedNonce = 0; }
+        locked = false;
+        foreach (ModSetting st in All) st.LockedIndex = -1;
+        MyPlugin.Log.LogInfo("[ModSettings] Run created (" + (fromSaved ? "resumed from save" : "new game") + ").");
+    }
+
+    // いま遊んでいる周回の設定（固定中はその値、そうでなければ OPTIONS の値）
+    internal static Dictionary<string, int> CurrentRunSnapshot()
+    {
+        Dictionary<string, int> d = new Dictionary<string, int>();
+        foreach (ModSetting st in All) d[SettingId(st)] = st.LockedIndex >= 0 ? st.LockedIndex : st.Index;
+        return d;
+    }
     static int lockedSeed;      // いま固定している周回のシード（別の周回が始まったことを見分ける）
     // 周回中か（CoreGameManager は、ゲームを始めてからメニューに戻るまで存在する）
     internal static bool InRun { get { return Singleton<CoreGameManager>.Instance != null; } }
@@ -242,6 +269,25 @@ public static class ModSettings
 
     static void LockForRun(int seed)
     {
+        RunStart mode = pendingStart;
+        pendingStart = RunStart.Unknown;
+        if (mode == RunStart.Resume && loadedRun != null)
+        {
+            // セーブからの再開：セーブに入っていた設定で遊ぶ
+            foreach (ModSetting st in All)
+            {
+                int v;
+                st.LockedIndex = loadedRun.TryGetValue(SettingId(st), out v) ? Mathf.Clamp(v, 0, st.Values.Length - 1) : st.Index;
+            }
+            RunNonce = loadedNonce;
+            MyPlugin.Log.LogInfo("[ModSettings] Resumed run #" + RunNonce + ": restored the settings saved with this run.");
+            return;
+        }
+        if (mode == RunStart.New)
+        {
+            RunNonce = UnityEngine.Random.Range(1, int.MaxValue);
+            MyPlugin.Log.LogInfo("[ModSettings] New run #" + RunNonce + " (seed " + seed + "): using the current settings.");
+        }
         var runs = new List<KeyValuePair<int, Dictionary<string, int>>>();
         try
         {
@@ -267,7 +313,7 @@ public static class ModSettings
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] run file read failed: " + ex.Message); }
 
         Dictionary<string, int> saved = null;
-        foreach (var kv in runs) if (kv.Key == seed) saved = kv.Value;
+        if (mode != RunStart.New) foreach (var kv in runs) if (kv.Key == seed) saved = kv.Value; // 新しい周回では、同じシードの古い記録を使わない
 
         if (saved != null)
         {

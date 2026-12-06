@@ -29,5 +29,5 @@ using System.Runtime.InteropServices;
 //      ビルド番号
 //      リビジョン
 //
-[assembly: AssemblyVersion("1.3.7.8")]
-[assembly: AssemblyFileVersion("1.3.7.8")]
+[assembly: AssemblyVersion("1.3.7.9")]
+[assembly: AssemblyFileVersion("1.3.7.9")]

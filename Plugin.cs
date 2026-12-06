@@ -3,12 +3,13 @@ using BepInEx.Logging;
 using HarmonyLib;
 using MTM101BaldAPI;
 using MTM101BaldAPI.Registers;
+using MTM101BaldAPI.SaveSystem;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.8")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.9")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -67,6 +68,9 @@ public class MyPlugin : BaseUnityPlugin
         var harmony = new Harmony("com.ritlon.bbpmod");
         try { harmony.PatchAll(); }
         catch (System.Exception ex) { Log.LogError($"PatchAll failed: {ex.GetType().Name}: {ex.Message}"); }
+
+        // ---- 周回ごとの設定をセーブデータに保存する（再開時に、その周回の設定へ戻す） ----
+        TryInstall("RunSettingsSave", () => ModdedSaveGame.AddSaveHandler(new RunSettingsSave()));
 
         // ---- Level Studio 連携（Loader / Editor が入っている場合だけ有効になる） ----
         TryInstall("StudioLink", () => StudioLink.Init(harmony));
