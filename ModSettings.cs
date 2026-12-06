@@ -162,31 +162,24 @@ public static class ModSettings
     static bool locked;
     static CoreGameManager lockedCgm;
 
-    // ---- 周回の開始方法（ゲームのセーブデータと連携。RunSettingsSave.cs）----
-    enum RunStart { Unknown, New, Resume }
-    static RunStart pendingStart = RunStart.Unknown;
-    static int loadedNonce;
-    static Dictionary<string, int> loadedRun;
-    public static int RunNonce { get; private set; }    // この周回の ID（周回を始めるたびに乱数で作り、セーブに書く）
+    // ---- 周回の開始方法 ----
+    //   「Continue Saved Game」（GameLoader.LoadSavedGame → CoreGameManager.LoadSavedMap）のときだけ「再開」。
+    //   それ以外（Start New Game）は「新しい周回」＝いま選んでいる設定で始める（同じシードでも、前の周回の記録は使わない）。
+    static bool resumeFlag;
 
-    internal static void SetLoadedRun(int nonce, Dictionary<string, int> d) { loadedNonce = nonce; loadedRun = d; }
-
-    // CoreGameManager ができた：新しい周回か、セーブからの再開かを覚えて、固定を作り直す
-    internal static void OnRunCreated(bool fromSaved)
+    static void LoadSavedMapPrefix()
     {
-        pendingStart = fromSaved ? RunStart.Resume : RunStart.New;
-        if (!fromSaved) { loadedRun = null; loadedNonce = 0; }
+        resumeFlag = true;
         locked = false;
         foreach (ModSetting st in All) st.LockedIndex = -1;
-        MyPlugin.Log.LogInfo("[ModSettings] Run created (" + (fromSaved ? "resumed from save" : "new game") + ").");
+        MyPlugin.Log.LogInfo("[ModSettings] Resuming from a saved game.");
     }
 
-    // いま遊んでいる周回の設定（固定中はその値、そうでなければ OPTIONS の値）
-    internal static Dictionary<string, int> CurrentRunSnapshot()
+    internal static void InstallResumeHook(Harmony harmony)
     {
-        Dictionary<string, int> d = new Dictionary<string, int>();
-        foreach (ModSetting st in All) d[SettingId(st)] = st.LockedIndex >= 0 ? st.LockedIndex : st.Index;
-        return d;
+        System.Reflection.MethodInfo m = AccessTools.Method(typeof(CoreGameManager), "LoadSavedMap");
+        if (m == null) { MyPlugin.Log.LogWarning("[ModSettings] CoreGameManager.LoadSavedMap not found. Resume detection disabled."); return; }
+        harmony.Patch(m, prefix: new HarmonyMethod(typeof(ModSettings), nameof(LoadSavedMapPrefix)));
     }
     static int lockedSeed;      // いま固定している周回のシード（別の周回が始まったことを見分ける）
     // 周回中か（CoreGameManager は、ゲームを始めてからメニューに戻るまで存在する）
@@ -269,25 +262,9 @@ public static class ModSettings
 
     static void LockForRun(int seed)
     {
-        RunStart mode = pendingStart;
-        pendingStart = RunStart.Unknown;
-        if (mode == RunStart.Resume && loadedRun != null)
-        {
-            // セーブからの再開：セーブに入っていた設定で遊ぶ
-            foreach (ModSetting st in All)
-            {
-                int v;
-                st.LockedIndex = loadedRun.TryGetValue(SettingId(st), out v) ? Mathf.Clamp(v, 0, st.Values.Length - 1) : st.Index;
-            }
-            RunNonce = loadedNonce;
-            MyPlugin.Log.LogInfo("[ModSettings] Resumed run #" + RunNonce + ": restored the settings saved with this run.");
-            return;
-        }
-        if (mode == RunStart.New)
-        {
-            RunNonce = UnityEngine.Random.Range(1, int.MaxValue);
-            MyPlugin.Log.LogInfo("[ModSettings] New run #" + RunNonce + " (seed " + seed + "): using the current settings.");
-        }
+        bool resume = resumeFlag;
+        resumeFlag = false;
+        if (!resume) MyPlugin.Log.LogInfo("[ModSettings] New run (seed " + seed + "): using the current settings.");
         var runs = new List<KeyValuePair<int, Dictionary<string, int>>>();
         try
         {
@@ -313,7 +290,7 @@ public static class ModSettings
         catch (Exception ex) { MyPlugin.Log.LogWarning("[ModSettings] run file read failed: " + ex.Message); }
 
         Dictionary<string, int> saved = null;
-        if (mode != RunStart.New) foreach (var kv in runs) if (kv.Key == seed) saved = kv.Value; // 新しい周回では、同じシードの古い記録を使わない
+        if (resume) foreach (var kv in runs) if (kv.Key == seed) saved = kv.Value; // 再開のときだけ、記録を使う（新しい周回では、同じシードの古い記録を使わない）
 
         if (saved != null)
         {

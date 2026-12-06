@@ -3,13 +3,12 @@ using BepInEx.Logging;
 using HarmonyLib;
 using MTM101BaldAPI;
 using MTM101BaldAPI.Registers;
-using MTM101BaldAPI.SaveSystem;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.9")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.10")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -69,9 +68,6 @@ public class MyPlugin : BaseUnityPlugin
         try { harmony.PatchAll(); }
         catch (System.Exception ex) { Log.LogError($"PatchAll failed: {ex.GetType().Name}: {ex.Message}"); }
 
-        // ---- 周回ごとの設定をセーブデータに保存する（再開時に、その周回の設定へ戻す） ----
-        TryInstall("RunSettingsSave", () => ModdedSaveGame.AddSaveHandler(new RunSettingsSave()));
-
         // ---- Level Studio 連携（Loader / Editor が入っている場合だけ有効になる） ----
         TryInstall("StudioLink", () => StudioLink.Init(harmony));
 
@@ -82,6 +78,7 @@ public class MyPlugin : BaseUnityPlugin
         TryInstall("Waterbottle", () => ITM_Waterbottle.Install(harmony));
         TryInstall("FireTargets", () => FireTargets.Install(harmony)); // Kagutsuchi: 燃えたスチームバルブ・テレポーターを使用不可にする
         TryInstall("RingoDirector", () => RingoDirector.Install(harmony));
+        TryInstall("ModSettingsResumeHook", () => ModSettings.InstallResumeHook(harmony));
         TryInstall("ModSettings", () => ModSettings.Install()); // OPTIONS の Ritlon ページ（難易度・出現設定）
         TryInstall("ExternalItemSave", () => ExternalItemSave.Install(harmony));
         TryInstall("DelayedSpawns", () => DelayedSpawns.Install(harmony)); // Hard の複数体を、36秒ずらして出す // MODアイテムの外部セーブ
