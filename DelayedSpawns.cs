@@ -68,12 +68,41 @@ public static class DelayedSpawns
                 IntVector2 pos;
                 if (!PickTile(ec, out pos)) { MyPlugin.Log.LogWarning("[DelayedSpawns] No spawn tile for " + name + "."); yield break; }
                 spawningExtra = true;
-                try { ec.SpawnNPC(prefab, pos); }
+                NPC spawned = null;
+                try { spawned = ec.SpawnNPC(prefab, pos); }
                 finally { spawningExtra = false; }
+                if (spawned != null) PlaySpawnSound(spawned.transform.position); // Ringo の再スポーン時と同じ音
                 MyPlugin.Log.LogInfo("[DelayedSpawns] Extra " + name + " #" + k + " spawned.");
             }
             catch (Exception ex) { MyPlugin.Log.LogWarning("[DelayedSpawns] Extra spawn failed: " + ex.Message); yield break; }
         }
+    }
+
+    // Ringo が再スポーンする時と同じ音（エンドレスモードでノートが再出現する時の Activity.audRespawn）を、出現場所で鳴らす
+    static SoundObject audRespawn;
+    static void PlaySpawnSound(Vector3 position)
+    {
+        try
+        {
+            if (audRespawn == null)
+            {
+                FieldInfo f = AccessTools.Field(typeof(Activity), "audRespawn");
+                if (f != null)
+                    foreach (Activity act in Resources.FindObjectsOfTypeAll<Activity>())
+                    {
+                        audRespawn = f.GetValue(act) as SoundObject;
+                        if (audRespawn != null) break;
+                    }
+            }
+            if (audRespawn == null) { MyPlugin.Log.LogWarning("[DelayedSpawns] Respawn sound not found."); return; }
+            GameObject go = new GameObject("DelayedSpawnSound");
+            go.transform.position = position;
+            PropagatedAudioManager a = go.AddComponent<PropagatedAudioManager>();
+            a.audioDevice = go.AddComponent<AudioSource>();
+            a.PlaySingle(audRespawn);
+            UnityEngine.Object.Destroy(go, 5f);
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[DelayedSpawns] Spawn sound failed: " + ex.Message); }
     }
 
     // バニラの NPC 出現タイルから、プレイヤーから離れたものをランダムに選ぶ（なければ、どれかを選ぶ）
