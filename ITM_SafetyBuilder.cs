@@ -106,7 +106,7 @@ public class ITM_SafetyBuilder : Item
 
         try { CallM(ec, "RecalculateNavigation"); } catch { }
 
-        SpawnPortalPoster(pm, cell);
+        // 1マスのときも、ポータルポスターは出さない（ドアで出入りできる）
 
         Destroy(gameObject);
         return true;
@@ -219,6 +219,7 @@ public class ITM_SafetyBuilder : Item
                         if (!inside) bin |= 1 << (int)d;
                     }
                     CallM(ec, "CreateCell", bin, room.transform, b, room);
+                    EnsureTile(ec, b, room);
                 }
             }
 
@@ -298,6 +299,23 @@ public class ITM_SafetyBuilder : Item
         MyPlugin.Log.LogInfo($"[SafetyBuilder] Hall mode: 3x3 SafeRoom at {bestMin.x},{bestMin.z}, door at {bestDoorCell.x},{bestDoorCell.z} toward {bestDir}. No Portal Poster.");
         Destroy(gameObject);
         return true;
+    }
+
+    /// <summary>マスの見た目（タイル）が読み込まれていなければ、読み込んで部屋の素材を当てる（EnvironmentController が読み込みを止めている場合の備え）。</summary>
+    static void EnsureTile(EnvironmentController ec, IntVector2 pos, RoomController room)
+    {
+        try
+        {
+            Cell c = ec.CellFromPosition(pos);
+            if (c == null || c.Null) return;
+            object loaded = DoorBurner.GetRaw(c, "tileLoaded");
+            if (loaded is bool && (bool)loaded) return;
+            CallM(c, "LoadTile");
+            object bm = DoorBurner.GetRaw(room, "baseMat");
+            if (bm != null) CallM(c, "SetBase", bm);
+            MyPlugin.Log.LogInfo($"[SafetyBuilder] Loaded tile manually at {pos.x},{pos.z}.");
+        }
+        catch (Exception ex) { MyPlugin.Log.LogWarning("[SafetyBuilder] EnsureTile: " + ex.Message); }
     }
 
     static void UpdateCulling(EnvironmentController ec, Chunk chunk)
@@ -572,7 +590,7 @@ public class ITM_SafetyBuilder : Item
                     if (r == null || r == room) continue;
                     Material m = (Material)f.GetValue(r);
                     if (m == null) continue;
-                    f.SetValue(room, m);
+                    f.SetValue(room, new Material(m)); // 共有すると、元の部屋の見た目まで変わるので、複製する
                     MyPlugin.Log.LogInfo("[SafetyBuilder] Filled empty Material field: " + f.Name);
                     break;
                 }
