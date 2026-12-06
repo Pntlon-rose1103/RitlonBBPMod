@@ -475,6 +475,16 @@ public class ITM_SafetyBuilder : Item
         try
         {
             if (cell == null || cell.Null) return;
+            // 元の部屋の照明として登録されたままだと、その部屋の停電・消灯に巻き込まれる。外す
+            foreach (RoomController r in ec.rooms)
+            {
+                if (r == null || r == cell.room) continue;
+                object ll = DoorBurner.GetRaw(r, "lights");
+                if (ll != null) { try { CallM(ll, "Remove", cell); } catch { } }
+            }
+            // 元の照明の器具が残っていたら取り除く（器具が二重にならないように）
+            object oldCtl = DoorBurner.GetRaw(cell, "lightController");
+            if (oldCtl is Component && (Component)oldCtl != null) UnityEngine.Object.Destroy(((Component)oldCtl).gameObject);
             CallM(ec, "GenerateLight", cell, LIGHT_COLOR, strength);
         }
         catch (Exception ex) { MyPlugin.Log.LogWarning($"[SafetyBuilder] Light: {ex.GetType().Name}: {ex.Message}"); return; }

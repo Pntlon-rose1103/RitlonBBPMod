@@ -674,9 +674,11 @@ public class RingoDirector : MonoBehaviour
         foreach (RoomController rc in ec.rooms)
         {
             if (rc == null || !rc.Powered) continue;
+            if (IsSafeRoom(rc)) continue; // Safety Builder の SafeRoom の明かりは、停電中も消えない
             darkened.Add(rc);
             rc.SetPower(false);
         }
+        KeepSafeRoomLightsOn();
         GrayOutMachineRooms();
         CacheClips();
         PlaySfx(clipMotorStop);  // メンテナンスの停電と同じ「モーターが止まる音」
@@ -685,6 +687,25 @@ public class RingoDirector : MonoBehaviour
         SpawnStones(total);
         if (owner != null) { ringoIcon = AddRingoArrow(owner); ringoObj = owner; } // 停電後は Ringo の位置を、カグツチと同じ回転する矢印（絵は Ringo 専用の RingoArrow.png）で表示
         MyPlugin.Log.LogInfo($"[Ringo] Blackout! rooms={darkened.Count}, moonstones={total}");
+    }
+
+    // ---- Safety Builder の SafeRoom は、停電しても明かりが点いたまま ----
+    internal static bool IsSafeRoom(RoomController rc)
+    {
+        return rc != null && rc.name == "SafetyRoom";
+    }
+
+    static readonly FieldInfo fiLightsToFlicker = AccessTools.Field(typeof(EnvironmentController), "lightsToFlicker");
+
+    // 照明のチカチカ（FlickerLights）の対象から、SafeRoom のマスを外す
+    void KeepSafeRoomLightsOn()
+    {
+        try
+        {
+            List<Cell> list = fiLightsToFlicker != null ? fiLightsToFlicker.GetValue(ec) as List<Cell> : null;
+            if (list != null) list.RemoveAll(c => c != null && c.room != null && IsSafeRoom(c.room));
+        }
+        catch (System.Exception ex) { MyPlugin.Log.LogWarning("[Ringo] KeepSafeRoomLightsOn failed: " + ex.Message); }
     }
 
     // ---- 復旧 ----
@@ -1176,7 +1197,8 @@ public class RingoDirector : MonoBehaviour
     {
         RingoDirector d = Instance;
         if (d == null || !d.blackout || d.restoring) return true;
-        if (!__0) return true;
+        if (!__0) return !IsSafeRoom(__instance); // 停電中でも、SafeRoom は消灯させない
+        if (IsSafeRoom(__instance)) return true;
         d.darkened.Add(__instance); // 復旧時にまとめて戻す
         return false;
     }
