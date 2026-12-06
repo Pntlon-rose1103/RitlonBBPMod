@@ -322,6 +322,16 @@ public class ITM_SafetyBuilder : Item
         DoorBurner.SetRaw(room, "size", new IntVector2(1, 1));
         DoorBurner.SetRaw(room, "maxSize", new IntVector2(1, 1));
 
+        // 診断：ec・テクスチャ一覧が入っているか（NullReference の原因調べ）
+        try
+        {
+            object ecBack = DoorBurner.GetRaw(room, "ec");
+            object atl = DoorBurner.GetRaw(ec, "generatedTextureAtlases");
+            if (ecBack == null || atl == null)
+                MyPlugin.Log.LogWarning($"[SafetyBuilder] diag: room.ec set={ecBack != null}, ec.generatedTextureAtlases present={atl != null}");
+        }
+        catch { }
+
         // マップのタイル素材（Loader の saferoom は null。落ちないよう、あれば同じ素材を使う）
         if (DoorBurner.GetRaw(room, "mapMaterial") == null)
         {
@@ -511,7 +521,12 @@ public class ITM_SafetyBuilder : Item
             {
                 if (m.Name != name || m.GetParameters().Length != args.Length) continue;
                 try { return m.Invoke(o, args); }
-                catch (TargetInvocationException e) { throw e.InnerException ?? e; }
+                catch (TargetInvocationException e)
+                {
+                    if (e.InnerException == null) throw;
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw(); // 元のスタックトレースを残す
+                    throw;
+                }
             }
         }
         throw new MissingMethodException(o.GetType().Name, name);
