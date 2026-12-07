@@ -190,6 +190,17 @@ public class ITM_SafetyBuilder : Item
                 empty[x, z] = c != null && c.Null;
             }
 
+        // エレベーターのドアに触れるマスを、先に1回だけ集める（候補ごとに全ドアを探すと、とても重い）
+        HashSet<long> elevCells = new HashSet<long>();
+        foreach (ElevatorDoor ed in UnityEngine.Object.FindObjectsOfType<ElevatorDoor>())
+        {
+            if (ed == null || !ed.gameObject.scene.IsValid()) continue;
+            IntVector2 ea = ed.position;
+            IntVector2 eb = ea + ed.direction.ToIntVector2();
+            elevCells.Add(((long)ea.x << 32) | (uint)ea.z);
+            elevCells.Add(((long)eb.x << 32) | (uint)eb.z);
+        }
+
         bool found = false;
         IntVector2 bestMin = new IntVector2(0, 0); // 3×3 の最小座標のマス
         IntVector2 bestDoorCell = new IntVector2(0, 0); // ドアを付ける、3×3 側のマス
@@ -207,10 +218,10 @@ public class ITM_SafetyBuilder : Item
                 if (!allEmpty) continue;
 
                 // エレベーターのドアに触れる場所は避ける
-                List<IntVector2> fc = new List<IntVector2>();
-                for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) fc.Add(new IntVector2(x0 + i, z0 + j));
-                bool elevC;
-                DoorsTouching(fc, out elevC);
+                bool elevC = false;
+                for (int i = 0; i < N && !elevC; i++)
+                    for (int j = 0; j < N; j++)
+                        if (elevCells.Contains(((long)(x0 + i) << 32) | (uint)(z0 + j))) { elevC = true; break; }
                 if (elevC) continue;
 
                 for (int i = 0; i < N; i++)
@@ -232,6 +243,7 @@ public class ITM_SafetyBuilder : Item
                             // ドアはなるべく、辺の真ん中のマスに付ける（真ん中の軸）。無理なら端でもよい
                             bool mid = (d == Direction.North || d == Direction.South) ? (i == N / 2) : (j == N / 2);
                             if (!mid) dist += MID_PENALTY;
+                            if (dist >= bestDist) continue; // すでに負けている候補は、重い判定（Crowded）をしない
                             if (Crowded(n)) dist += MID_PENALTY * 2; // ロッカー・マシーンでふさがれた側は避ける
                             if (dist < bestDist)
                             {
@@ -682,9 +694,10 @@ public class ITM_SafetyBuilder : Item
             List<Transform> targets = new List<Transform>();
             foreach (Transform t in UnityEngine.Object.FindObjectsOfType<Transform>())
             {
-                if (t == null || !t.gameObject.scene.IsValid()) continue;
-                Vector3 p = t.position;
+                if (t == null) continue;
+                Vector3 p = t.position; // 先に、範囲外を安く捨てる（名前の取得は文字列を作るので重い）
                 if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y < -2f || p.y > 12f) continue;
+                if (!t.gameObject.scene.IsValid()) continue;
                 if (!IsFurniture(t)) continue;
                 if (room != null && t.IsChildOf(room.transform)) continue; // 作った SafeRoom 自身は消さない
                 if (t.GetComponentInParent<RectTransform>() != null) continue; // UI（Canvas 型は UIModule 参照が要るので RectTransform で判定）
@@ -993,7 +1006,18 @@ public class ITM_SafetyBuilder : Item
     // ------------------------------------------------------------------ //
     //  検索・反射ヘルパー
     // ------------------------------------------------------------------ //
+    static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
+
     static Texture2D FindTexture(string name)
+    {
+        Texture2D cached;
+        if (texCache.TryGetValue(name, out cached) && cached != null) return cached; // 2回目以降は、全テクスチャの検索をしない
+        Texture2D found = FindTextureSlow(name);
+        if (found != null) texCache[name] = found;
+        return found;
+    }
+
+    static Texture2D FindTextureSlow(string name)
     {
         Texture2D fallback = null;
         foreach (Texture2D t in Resources.FindObjectsOfTypeAll<Texture2D>())
