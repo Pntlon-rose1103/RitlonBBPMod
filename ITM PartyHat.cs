@@ -343,7 +343,7 @@ public class ITM_PartyHat : Item
         item.item            = itemComp;
         item.itemSpriteSmall = sprite;
         item.itemSpriteLarge = sprite;
-        item.price           = 300;
+        item.price           = 450;
         item.addToInventory  = true;
         item.nameKey         = "PartyHat";
         item.descKey         = "PartyHat_desc";
