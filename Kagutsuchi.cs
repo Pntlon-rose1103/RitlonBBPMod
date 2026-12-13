@@ -159,16 +159,19 @@ public class Kagutsuchi : NPC
             return;
         }
 
+        // 複数体いるとき: プレイヤーが触れ済みの個体は、燃やす力を失う（色も変わっているので見分けられる）
+        if (touchedSet.Contains(this)) return;
+
         try { FireOnNpcContact(); }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Kagutsuchi] FireOnNpcContact failed: " + ex.Message); }
         try { BurnNearbyDoors(); }
         catch (System.Exception ex) { MyPlugin.Log.LogError("[Kagutsuchi] BurnNearbyDoors failed: " + ex.Message); }
     }
 
-    // 消火中だけ体の色を変える（見た目で分かるように）
+    // 消火中と、触れ済みの個体だけ体の色を変える（見た目で分かるように）
     void UpdateTint()
     {
-        bool want = FireSuppressed;
+        bool want = FireSuppressed || touchedSet.Contains(this); // 消火中、または自分が触れ済み
         if (want == tinted) return;
         tinted = want;
         if (spriteRenderer != null && spriteRenderer.Length > 0 && spriteRenderer[0] != null)
