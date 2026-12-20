@@ -8,7 +8,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.13")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.14")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -191,18 +191,26 @@ public class MyPlugin : BaseUnityPlugin
                     // Anubis
                     if (allowMidTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Anubis");
+                    else
+                        SetForcedNpcCount(lvlObj, "Anubis", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // MrKtPlayer
                     if (allowMidTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "MrKtPlayer");
+                    else
+                        SetForcedNpcCount(lvlObj, "MrKtPlayer", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Biten
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Biten");
+                    else
+                        SetForcedNpcCount(lvlObj, "Biten", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Minto
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Minto");
+                    else
+                        SetForcedNpcCount(lvlObj, "Minto", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Ringo: 全フロア
                     AddForcedNpcIfRolled(lvlObj, "Ringo");
@@ -210,6 +218,8 @@ public class MyPlugin : BaseUnityPlugin
                     // Kagutsuchi: F3以降
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Kagutsuchi");
+                    else
+                        SetForcedNpcCount(lvlObj, "Kagutsuchi", 0); // このフロアでは出さない（前に入れたぶんを消す）
                 }
 
                 // Mogigi: 中盤以降のフロア限定。F2(floorNum=1)=3体、F3以降(floorNum>=2)=5体。
@@ -532,6 +542,8 @@ public class MyPlugin : BaseUnityPlugin
         if (!ModSettings.RollNpc(enumName))
         {
             Log.LogInfo($"[AddForcedNpc] {enumName} skipped by setting (chance={ModSettings.NpcChance(enumName):P0}) for {lvlObj.name}.");
+            // LevelObject はフロアをまたいで（ゲームを遊び直しても）残るので、前に入れたぶんも取り除く
+            SetForcedNpcCount(lvlObj, enumName, 0);
             return;
         }
         // LevelObject はフロアをまたいで残るので、毎回「ちょうどその体数」に揃える
