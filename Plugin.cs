@@ -8,7 +8,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.16")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.17")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -191,26 +191,18 @@ public class MyPlugin : BaseUnityPlugin
                     // Anubis
                     if (allowMidTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Anubis");
-                    else
-                        SetForcedNpcCount(lvlObj, "Anubis", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // MrKtPlayer
                     if (allowMidTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "MrKtPlayer");
-                    else
-                        SetForcedNpcCount(lvlObj, "MrKtPlayer", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Biten
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Biten");
-                    else
-                        SetForcedNpcCount(lvlObj, "Biten", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Minto
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Minto");
-                    else
-                        SetForcedNpcCount(lvlObj, "Minto", 0); // このフロアでは出さない（前に入れたぶんを消す）
 
                     // Ringo: 全フロア
                     AddForcedNpcIfRolled(lvlObj, "Ringo");
@@ -218,8 +210,6 @@ public class MyPlugin : BaseUnityPlugin
                     // Kagutsuchi: F3以降
                     if (allowHighTierNpcs)
                         AddForcedNpcIfRolled(lvlObj, "Kagutsuchi");
-                    else
-                        SetForcedNpcCount(lvlObj, "Kagutsuchi", 0); // このフロアでは出さない（前に入れたぶんを消す）
                 }
 
                 // Mogigi: 中盤以降のフロア限定。F2(floorNum=1)=3体、F3以降(floorNum>=2)=5体。
