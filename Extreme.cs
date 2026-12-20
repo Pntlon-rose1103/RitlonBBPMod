@@ -570,10 +570,14 @@ public static class ExtremeMode
     static NPC[] CollectAllNpcs(SceneObject[] vanillaScenes)
     {
         var result = new List<NPC>();
+        // Level Studio 専用の Ringo1〜Ringo5（Moonstone の数を固定した別バージョン）は、Extreme には入れない（通常の Ringo だけ）
+        var studioOnly = new HashSet<Character>();
+        for (int i = 1; i <= 5; i++) studioOnly.Add(EnumExtensions.GetFromExtendedName<Character>("Ringo" + i));
         void Add(NPC n)
         {
             if (n == null) return;
             if (n.Character == Character.Baldi || n.Character == Character.Null) return;
+            if (studioOnly.Contains(n.Character)) return;
             if (result.Any(x => x.Character == n.Character)) return;
             result.Add(n);
         }
