@@ -8,7 +8,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.15")]
+[BepInPlugin("com.ritlon.ritlonbbpmod", "Ritlon's BB+ Mod", "1.3.7.16")]
 [BepInDependency("mtm101.rulerp.bbplus.baldidevapi")]
 // Level Studio は「あれば連携する」ソフト依存。無くても Mod は普通に動く（LevelStudioIntegration.cs）
 [BepInDependency(StudioLink.LoaderGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -539,6 +539,13 @@ public class MyPlugin : BaseUnityPlugin
     // OPTIONS の設定（Characters）の出現率で抽選して、当たった時だけ追加する（100% は常に追加、Off は追加しない）
     static void AddForcedNpcIfRolled(LevelObject lvlObj, string enumName)
     {
+        try
+        {
+            ModSetting cs = ModSettings.Chance(enumName);
+            if (cs != null)
+                Log.LogInfo($"[AddForcedNpc] {enumName} roll: chance={cs.Value:P0} (active={cs.ActiveIndex}, saved={cs.Index}, locked={cs.LockedIndex}, normal={cs.Normal}, studio={ModSettings.StudioLevel}) in {lvlObj.name}.");
+        }
+        catch { }
         if (!ModSettings.RollNpc(enumName))
         {
             Log.LogInfo($"[AddForcedNpc] {enumName} skipped by setting (chance={ModSettings.NpcChance(enumName):P0}) for {lvlObj.name}.");
